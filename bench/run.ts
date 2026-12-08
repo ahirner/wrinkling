@@ -1,8 +1,8 @@
-// Bench runner: runs a suite through the code-mode harness against a llama-server, grades each task,
+// Bench runner: runs a suite through the code-mode harness against a server, grades each task,
 // and appends a summary row to results/<suite>.csv. Per-task transcripts and workspaces go to runs/.
 //   node bench/run.ts --config <name> --suite smoke|full [--args="-ctk f16 -ctv f16"] [--port 8090] [--only chartqa,bird,aider] [--tasks id,...]
 //   node bench/run.ts --url http://127.0.0.1:8080 [--label name] --suite smoke     (already running server; no memory columns)
-// Env: LLAMA_SERVER (binary, default llama-server on PATH)
+// Env: LLAMA_SERVER (binary, default llama-server on PATH), PYTHON (for --engine inkling-metal4 configs)
 import { execFileSync } from 'node:child_process';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -22,7 +22,7 @@ type Target =
 const { values } = parseArgs({
   options: {
     config: { type: 'string' },
-    args: { type: 'string' }, // extra llama-server args, appended after the config's (later flags win)
+    args: { type: 'string' }, // extra server args, appended after the config's (later flags win)
     port: { type: 'string' },
     url: { type: 'string' },
     label: { type: 'string' },
@@ -89,7 +89,7 @@ try {
     log(`vision preflight: ${vision} in ${(r.wallMs / 1000).toFixed(1)} s (${r.finish}; ${g.detail})`);
   }
   for (const [i, t] of tasks.entries()) {
-    if (serverGone()) { log(`llama-server exited; stopping before ${t.id}`); break; }
+    if (serverGone()) { log(`server exited; stopping before ${t.id}`); break; }
     const ws = path.join(runDir, t.id, 'ws');
     await mkdir(ws, { recursive: true });
     let s: Awaited<ReturnType<BenchTask['setup']>>;

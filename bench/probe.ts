@@ -41,10 +41,10 @@ const depths = values.depths!.split(',').map(Number);
 if (depths.some((d) => !Number.isInteger(d) || d < 0)) usage('--depths takes non-negative integers');
 const extra = values.args!.split(/\s+/).filter(Boolean);
 
-// Configured context size: the last -c/--ctx-size in config + extra args.
+// Configured context size: the last -c/--ctx-size (llama.cpp) or --ctx (inkling-metal4) in config + extra args.
 const allArgs = [...(await configArgs(config)), ...extra];
-const ctxAt = allArgs.findLastIndex((a) => a === '-c' || a === '--ctx-size');
-const ctx = ctxAt >= 0 ? Number(allArgs[ctxAt + 1]) : usage(`${config} sets no -c/--ctx-size`);
+const ctxAt = allArgs.findLastIndex((a) => a === '-c' || a === '--ctx-size' || a === '--ctx');
+const ctx = ctxAt >= 0 ? Number(allArgs[ctxAt + 1]) : usage(`${config} sets no context size`);
 
 // Deterministic filler: Exercism instructions (prose) and reference solutions (code), repeated.
 async function fillerCorpus() {

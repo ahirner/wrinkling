@@ -1,0 +1,19 @@
+# inkling-metal4 engine (engines/inkling-metal4, build with make) on Caveling-2-Mini NVFP4 through the engine's
+# surgical Q4_0 recipe: scripts/metal4-weights.sh models/metal4/caveling <target.gguf>. FP16 KV, 128K ctx.
+# Flags are the engine README's server defaults. Decoding is greedy: the engine ignores temperature/top-p.
+--engine inkling-metal4
+--model models/metal4/caveling/inkling-surg-q4_0-outq4_0.gguf
+--dspark models/metal4/caveling/dspark-surg-q4.gguf
+--mmproj models/unsloth__Inkling-2-Mini-GGUF/mmproj-F16.gguf
+--ctx 131072
+--nvfp4a
+--top-k 8
+--moe-v12-mode 1
+--moe-draft-k 2
+--n-draft 7
+--tau -1
+--tree-thresh 1.5
+--tree-b-k 1
+--dspark-lm-q2 1
+--accept-delta 0.0
+--ngram

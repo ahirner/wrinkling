@@ -1,4 +1,4 @@
-// llama-server lifecycle and memory accounting shared by bench/run.ts and bench/probe.ts.
+// Server lifecycle (llama-server or inkling-metal4) and memory accounting shared by bench/run.ts and bench/probe.ts.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -13,6 +13,25 @@ export function readArgsFile(file: string): Promise<string[]> {
 
 export const configArgs = (config: string) => readArgsFile(path.join(ROOT, 'configs', `${config}.args`));
 
+/** Server launchers by engine; a config picks one with `--engine <name>` (default llama.cpp). */
+const ENGINES: Record<string, (args: string[]) => { bin: string; args: string[] }> = {
+  'llama.cpp': (args) => ({ bin: process.env.LLAMA_SERVER ?? 'llama-server', args }),
+  // Python standard library only; the engine itself is build/libinkling_metal4.dylib (make in the submodule).
+  'inkling-metal4': (args) => ({
+    bin: process.env.PYTHON ?? path.join(ROOT, '.venv/bin/python'),
+    args: [path.join(ROOT, 'engines/inkling-metal4/scripts/metal4_server.py'), ...args],
+  }),
+};
+
+/** The command for a config's server args: `--engine` is consumed here, the rest goes to the server. */
+export function serverCommand(args: string[]) {
+  const at = args.lastIndexOf('--engine');
+  const engine = at >= 0 ? args[at + 1] : 'llama.cpp';
+  const launch = ENGINES[engine];
+  if (!launch) throw new Error(`unknown --engine ${engine}; known: ${Object.keys(ENGINES).join(', ')}`);
+  return { engine, ...launch(args.filter((_, i) => at < 0 || (i !== at && i !== at + 1))) };
+}
+
 const accepts = (port: number) => new Promise<boolean>((resolve) => {
   const s = net.connect(port, '127.0.0.1');
   s.once('connect', () => { s.destroy(); resolve(true); });
@@ -22,13 +41,12 @@ const accepts = (port: number) => new Promise<boolean>((resolve) => {
 export interface ManagedServer { proc: ChildProcess; url: string; loadMs: number }
 
 /**
- * Starts llama-server with configs/<config>.args plus `extraArgs` (later flags win) and waits for /health.
+ * Starts the server of configs/<config>.args plus `extraArgs` (later flags win) and waits for /health.
  * The port must be free beforehand and the process alive afterwards, so the healthy server is this one.
  */
 export async function startServer(config: string, port: number, logFile: string, extraArgs: string[] = []): Promise<ManagedServer> {
   if (await accepts(port)) throw new Error(`port ${port} is already in use; stop that server or pick another --port`);
-  const args = [...(await configArgs(config)), ...extraArgs, '--port', String(port)];
-  const bin = process.env.LLAMA_SERVER ?? 'llama-server';
+  const { bin, args } = serverCommand([...(await configArgs(config)), ...extraArgs, '--port', String(port)]);
   const log = createWriteStream(logFile);
   log.write(`# ${bin} ${args.join(' ')}\n`);
   const proc = spawn(bin, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -38,13 +56,13 @@ export async function startServer(config: string, port: number, logFile: string,
   const url = `http://127.0.0.1:${port}`;
   const t0 = Date.now();
   while (Date.now() - t0 < 10 * 60_000) {
-    if (exited()) throw new Error(`llama-server exited (${proc.exitCode ?? proc.signalCode}); see ${logFile}`);
+    if (exited()) throw new Error(`${bin} exited (${proc.exitCode ?? proc.signalCode}); see ${logFile}`);
     const healthy = await fetch(`${url}/health`).then((r) => r.ok, () => false);
     if (healthy && !exited()) return { proc, url, loadMs: Date.now() - t0 };
     await new Promise((r) => setTimeout(r, 1000));
   }
   proc.kill('SIGKILL');
-  throw new Error('llama-server did not become healthy within 10 min');
+  throw new Error(`${bin} did not become healthy within 10 min; see ${logFile}`);
 }
 
 export async function stopServer(proc: ChildProcess) {

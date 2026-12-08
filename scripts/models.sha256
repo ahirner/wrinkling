@@ -8,3 +8,6 @@ daa664001cb0f92a70fdf0b53e3caef3a4c2ff9c0cea741de9b31a4a5a1a2238  models/caveman
 a042ef0a944da93159ca28a31537098a80421e26dff6de577598bec08182ea87  models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/dspark-Caveling-2-Mini-Q8_0.gguf
 ee853ce261856ba163a3a7b57712fb6c0302065257ed4359fbe1856979126117  models/caveman-so__caveling-2-mini-GGUF/Caveling-2-Mini-NVFP4.gguf
 3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0  models/unsloth__Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0.gguf
+2ec78510da837e8fc3be54a14757a0c5fbd2d8d9e85a0d92853fafdf674f3773  models/unsloth__Inkling-2-Mini-GGUF/dspark-Inkling-2-Mini-Q8_0_Old.gguf
+2da51788d43a17e1f033bec420fa83ba9cb87ac1f0130dc9135a4d2ed2678b68  models/unsloth__Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q8_K_XL.gguf
+3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f  models/unsloth__Inkling-2-Mini-GGUF/mmproj-F16.gguf
