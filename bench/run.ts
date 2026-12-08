@@ -1,6 +1,6 @@
 // Bench runner: starts llama-server for a config, runs the suite through the code-mode harness,
 // grades, and appends a summary row to results/<suite>.csv.
-//   node bench/run.ts --config <name> --suite smoke|full [--args "-ctk f16 -ctv f16"] [--only chartqa,aider,bird] [--tasks id,...]
+//   node bench/run.ts --config <name> --suite smoke|full [--args="-ctk f16 -ctv f16"] [--only chartqa,aider,bird] [--tasks id,...]
 //   node bench/run.ts --url http://127.0.0.1:8080 --suite smoke     (use an already running server)
 // Env: LLAMA_SERVER (binary, default llama-server on PATH)
 import { execFileSync } from 'node:child_process';

@@ -3,7 +3,7 @@
 //           prefill speed and whether the needle is found (proves >100K fits under the memory limit).
 //   decode: code / SQL / prose prompts behind 0, 32K and 96K tokens of shared filler; records decode
 //           speed and draft acceptance (the filler prefix is cached across the three prompts).
-// Usage: node bench/probe.ts --config <name> [--mode fit,decode] [--args "..."] [--depths 0,32768,98304] [--effort high]
+// Usage: node bench/probe.ts --config <name> [--mode fit,decode] [--args="..."] [--depths 0,32768,98304] [--effort high]
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
