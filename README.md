@@ -1,10 +1,50 @@
 # wrinkling: Inkling-2-Mini on llama.cpp (Metal), tuned for time-to-answer
 
-> **Status: work in progress.** The final config and how-to-use go here once the bench has picked a winner.
+**Pick:** [Caveling-2-Mini GSQ-RCO IQ3_S](https://huggingface.co/caveman-so/caveling-2-mini-GSQ-RCO-GGUF) with the BF16 mmproj (vision) and the DSpark Q8_0 drafter. It runs at 128K context with q8_0 KV on llama.cpp b13065 plus PR #32808 (`configs/best.args`).
+
+- **Bench:** 32/36 tasks in 47.3 min, the fastest and best-scoring of the finalists.
+- **Memory:** 16.1 GB of Metal at 128K.
+- **Speed:** decode averaged 31.6 tok/s over the bench; without drafting it's about 36 tok/s at short context and 28 tok/s at 64K.
 
 ## How to use
 
-_TBD: the winning `configs/<name>.args`, the serve command, harness usage, and bench commands._
+Prerequisites:
+- A llama.cpp with the Metal flash-attention patch for Inkling's indexed attention bias, [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
+  - Here that's the nix build from `../nix-dots`: `patches/llama-cpp-pr32808-metal-indexed-bias-fa.patch`, rebased onto b13065.
+  - `llama-server --version` must show `5bc3f57+pr32808`, or any build that contains the PR.
+  - Without it, global attention runs on the CPU and is 7× slower at 32K.
+- Node ≥ 24 (Node 26 runs the `.ts` files directly).
+- The uv `.venv` with the `hf` CLI.
+
+```sh
+scripts/download.sh                 # the ~12.7 GB that configs/best.args needs (into models/, gitignored)
+npm install                         # the harness's only dependency: run (QuickJS sandbox)
+scripts/serve.sh best               # llama-server on :8080 (PORT=… to change), log in runs/best/server.log
+```
+
+The server speaks the OpenAI API at `http://127.0.0.1:8080/v1`. Send `reasoning_effort` (`none` to `max`; the default is `high`) and sampling temp 1.0, top-p 1.0, top-k 0, min-p 0. Use `tool_choice: "auto"`, never `"required"`.
+
+**Code-mode agent** (one `js` tool, which runs in a QuickJS sandbox with `fs` confined to the workspace):
+
+```sh
+node harness/agent.ts -w path/to/workspace "Fix the failing parser in src/parse.js"
+node harness/agent.ts -w . -i chart.png -e low "What is the largest value in the chart?"
+```
+
+The answer goes to stdout and per-turn timings to stderr. The transcript is written to `runs/agent/*.jsonl`.
+
+**Bench** (each command starts and stops its own server on port 8090; writes `runs/<config>/…` and appends to `results/*.csv`):
+
+```sh
+node bench/prepare.ts               # once: data for the committed task manifests (~1 GB, BIRD databases)
+node bench/graders.ts               # grader self-check on gold answers
+npm run smoke -- --config best      # ≤5 min: vision preflight + one Aider JS task (list-ops)
+npm run full -- --config best       # 36 tasks: 12 ChartQA-human, 12 BIRD mini-dev, 12 Aider-polyglot JS (~50 min)
+npm run probe -- --config best      # decode speed at 0/32K/96K + fit at ctx-4K with a needle
+node bench/report.ts full           # results as markdown
+```
+
+To override llama-server flags for one run, use `--args="--spec-draft-n-max 2"`, which is appended after the config's flags.
 
 ## Goal
 
@@ -26,9 +66,26 @@ Candidates:
 |---|---|
 | `scripts/download.sh` | Model downloads into `models/` (gitignored), via `.venv/bin/hf` |
 | `scripts/serve.sh <name>` | Starts `llama-server` with `configs/<name>.args` |
+| `scripts/validate-patch.sh` | Checks a patched llama.cpp build against stock logits, op tests and speed |
+| `configs/` | `best.args` is the pick; `a-*`, `b-*` and `c-*` are the bench candidates |
 | `harness/` | Code-mode agent with one `js` tool, run in the [`run`](https://www.npmjs.com/package/run) QuickJS sandbox |
 | `bench/` | Task prep, runner, graders, probes |
 | `results/` | Committed CSV summaries |
+
+## Results (2026-12-08, M5 Pro 48 GB, effort `high`)
+
+Full bench: 36 tasks in a fixed order. Per-task caps are 3 min for ChartQA, 6 min for BIRD and 10 min for Aider, with at most 25 turns. A timeout counts as the full cap and a fail. All runs use 128K ctx, q8_0 KV, `-ub 512` and `-np 1`.
+
+| config | score | ChartQA | BIRD | Aider | total | median/task | generated | gen tok/s | draft acc | timeouts | Metal |
+|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **B Caveling IQ3_S + DSpark** (`best`) | **32/36** | 11/12 | 9/12 | 12/12 | **47.3 min** | 54 s | 75.6K | 31.6 | 0.59 | 0 | 16.1 GB |
+| B Caveling IQ3_S, no drafter | 30/36 | 11/12 | 8/12 | 11/12 | 50.7 min | 58 s | 83.9K | 32.8 | n/a | 2 | 14.3 GB |
+| A DASLab IQ3_S, no drafter | 31/36 | 11/12 | 9/12 | 11/12 | 75.2 min | 85 s | 132.6K | 32.3 | n/a | 2 | 14.1 GB |
+
+- **C (Caveling NVFP4) was ruled out without a full run.** It decodes 18% slower (30.5 vs 36.1 tok/s), uses 21 GB of Metal, and has the same fine-tune as B, so it can't win on time-to-answer. It passed its smoke test.
+- **Caveling's advantage is the length of its answers, not decode speed.** It generated 37% fewer tokens than base Inkling (A) at the same decode speed and an equal score, which gives a 1.5× shorter time-to-answer.
+- **The drafter roughly breaks even on the real workload.** Its decode rate was 4% lower (31.6 vs 32.8 tok/s). The 7% shorter total and the +2 score come from run-to-run variation: fewer generated tokens and no timeouts in that run. It's kept because it was requested and doesn't cost time.
+- **Where the time goes for `best`:** ChartQA 2.1 min, BIRD 18.9 min, Aider 26.3 min. Every failure is a wrong answer, a cap, or a turn-limit hit. No harness or server errors occurred.
 
 ## Learnings
 

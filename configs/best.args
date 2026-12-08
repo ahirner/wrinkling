@@ -1,0 +1,21 @@
+# Final config: Caveling-2-Mini GSQ-RCO IQ3_S + mmproj BF16 (vision) + DSpark Q8_0 drafter, 128K ctx, q8_0 KV.
+# Picked by the full bench (README "Results"): fastest time-to-answer (47.3 min for 36 tasks) and best score (32/36).
+# Needs llama.cpp with PR #32808 (Metal flash-attention for the indexed attention bias), see README.
+-m models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf
+--mmproj models/ISTA-DASLab__Inkling-2-Mini-GSQ-RCO-GGUF/mmproj-Inkling-2-Mini-BF16.gguf
+-md models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/dspark-Caveling-2-Mini-Q8_0.gguf
+--spec-type draft-dspark
+-ngld 99
+-ngl 99
+-fa on
+-np 1
+-c 131072
+-ctk q8_0
+-ctv q8_0
+# Inkling's recommended sampling (the harness also sends these per request)
+--temp 1.0
+--top-p 1.0
+--top-k 0
+--min-p 0
+# log level 4: buffer sizes at load and the Metal memory breakdown at exit (parsed by bench/)
+-lv 4
