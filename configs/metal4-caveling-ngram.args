@@ -1,0 +1,13 @@
+# metal4-caveling-exact without the DSpark drafter: n-gram drafts only, planned from measured verification
+# costs and acceptance (--tau -2), falling back to plain one-token steps. Under exact verification and T=1
+# sampling the drafter's 8-11 ms per step cost more than its accepted tokens saved.
+--engine inkling-metal4
+--model models/metal4/caveling/inkling-surg-q4_0-outq4_0.gguf
+--mmproj models/unsloth__Inkling-2-Mini-GGUF/mmproj-F16.gguf
+--ctx 131072
+--nvfp4a
+--top-k 8
+--moe-v12-mode 0
+--n-draft 7
+--tau -2
+--ngram
