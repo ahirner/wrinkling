@@ -4,15 +4,15 @@ Local Inkling-2-Mini serving setup on `llama.cpp` (Metal), paired with a minimal
 
 **Selected configuration (`best`):** Caveling-2-Mini GSQ-RCO `IQ3_S` with the BF16 vision projector (`mmproj`) and DSpark `Q8_0` speculative drafter, configured for 128K context and `q8_0` KV cache on `llama.cpp` b13065 with [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
 
-- **Benchmark:** 32/36 tasks in 47.3 min (median 54.3 s/task, zero timeouts). Caveling wins through 37% shorter answers rather than faster decoding, while the DSpark drafter is roughly neutral (-4% decode rate, noise-level wall-clock difference).
-- **Context:** 128K configured. A 126.6K-token prompt prefilled in 7.7 min (275.3 tok/s), retrieved a mid-context test phrase, and decoded at 15.6 tok/s at that depth.
-- **Memory:** 15.7 GiB (`16,095 MiB`) Metal at 128K, well under the 28 GiB limit. Whole-process footprint peaked at 21.4 GiB on the 126.6K fit probe and 26.0 GiB across the full bench as the default 8 GiB `--cache-ram` prompt cache filled (`--cache-ram 2048` trims host RAM).
-- **Throughput:** 31.6 tok/s average decode across the full bench (0.59 draft acceptance). Undrafted IQ3_S decodes at ~36 tok/s at short context, 30.1 tok/s at 32K (vs 3.95 tok/s without PR #32808), and 27.8 tok/s at 64K.
+- **Benchmark:** 32/36 tasks in 47.3 min (median 47.9 s/task, zero timeouts). Caveling wins by generating 37% fewer tokens than candidate A at the same decode speed. The DSpark drafter is roughly neutral: its decode rate is 4% lower, and the wall-clock difference is within run-to-run variance.
+- **Context:** 128K configured. A 126.6K-token prompt prefilled in 7.7 min (275.3 tok/s), retrieved a mid-context test phrase, and decoded at 15.6 tok/s at that depth, against 30.4 tok/s at depth 0 with the same drafter.
+- **Memory:** 15.7 GiB (16.9 GB, `16,095 MiB`) of Metal at 128K, well under the 28 GB limit. The whole-process estimate peaked at 21.4 GiB (23.0 GB) on the 126.6K fit probe and at 26.0 GiB (27.9 GB) across the full bench, as the default 8 GiB `--cache-ram` prompt cache filled. `--cache-ram 2048` trims host RAM.
+- **Throughput:** 31.6 tok/s average decode across the full bench (0.59 draft acceptance). Undrafted, the IQ3_S candidates decode at ~36 tok/s at short context; `llama-bench` (`q8_0` KV) gives 30.1 tok/s at 32K and 27.8 tok/s at 64K. Stock b13065 without PR #32808 manages 3.95 tok/s at 32K (`f16` KV).
 
 ## Prerequisites
 
-- **`llama.cpp` with Metal indexed-bias flash-attention ([PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808)):** evaluated on b13065 (`5bc3f57`) with PR #32808 rebased on top (`llama-server --version` reports `5bc3f57+pr32808`, or use any newer build incorporating the PR). Stock builds without this patch place global attention on the CPU, dropping 32K decode from 30.1 to 3.95 tok/s (7.6× slower).
-- **Node.js ≥ 24:** tested on Node 26, which executes the `.ts` files directly.
+- **`llama.cpp` with Metal indexed-bias flash-attention ([PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808)):** evaluated on b13065 (`5bc3f57`) plus [`patches/llama-cpp-pr32808-metal-indexed-bias-fa.patch`](patches/llama-cpp-pr32808-metal-indexed-bias-fa.patch), the PR hand-rebased onto b13065 (sha256 `e451770b…a23905`, applies with `patch -p1`). `llama-server --version` then reports `5bc3f57+pr32808`; any newer build that includes the PR works too. Stock builds place global attention on the CPU and decode 7.4× slower at 32K.
+- **Node.js ≥ 24.2:** runs the `.ts` files directly (type stripping, `import.meta.main`); tested on Node 26.
 - **Hugging Face CLI at `.venv/bin/hf`:** a local Python virtual environment with `huggingface_hub` installed, used by the download and benchmark-preparation scripts.
 
 ## Setup
@@ -22,7 +22,7 @@ scripts/download.sh   # downloads the ~12.7 GB (11.8 GiB) needed by the best con
 npm install           # installs the harness's only dependency: run (QuickJS sandbox)
 ```
 
-`scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `fallback-drafters`, or `small`.
+`scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `fallback-drafters`, or `small`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
 
 ## Serving
 
@@ -36,13 +36,13 @@ Append extra `llama-server` flags after the config name to override defaults for
 - **Reasoning effort:** pass `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or a number in `0`–`0.99`, defaulting to `high`). Control thinking depth exclusively with `reasoning_effort`, because `--reasoning-budget` re-arms on every thinking block ([llama.cpp #32836](https://github.com/ggml-org/llama.cpp/issues/32836)).
 - **Tool choice:** pass `tool_choice: "auto"`. Setting `"required"` triggers an infinite generation loop on Inkling 2 ([llama.cpp #33667](https://github.com/ggml-org/llama.cpp/issues/33667)).
 - **Streaming:** set `stream: true` on long-context requests. Node's built-in `fetch` aborts requests after 300 s without response headers, which triggers on non-streaming ~100K-token prefills. Streaming causes `llama-server` to return headers immediately and emit SSE keepalives every 30 s.
-- **Prompt cache reuse:** round-trip `reasoning_content` on assistant messages. Because `--reasoning-preserve` is enabled by default in `llama-server`, preserving reasoning keeps multi-turn prompts byte-identical prefixes across turns.
-- **Vision token budget:** `mmproj` caps each image at 1,024 tokens by default. Pass `--image-max-tokens` up to `4096` for higher image resolution at increased memory cost.
+- **Prompt cache reuse:** round-trip `reasoning_content` on assistant messages. With `--reasoning-preserve` (on by default) the chat template keeps past reasoning, so each turn's prompt extends the previous one byte for byte and reuses its KV cache.
+- **Vision token budget:** images are capped at 1,024 tokens by default; the model supports up to 4,096 via `--image-max-tokens`.
 - **Host RAM prompt cache:** `--cache-ram` defaults to 8,192 MiB. Pass `--cache-ram 2048` when lowering total host RAM matters more than retaining cached prompts across separate conversations.
 
 ## Code-mode agent
 
-The agent exposes a single `js` tool that runs ES2023 JavaScript in a fresh QuickJS context per call (via [`run`](https://www.npmjs.com/package/run)) with synchronous host APIs. Standalone runs provide workspace-confined `fs` operations, while benchmark tasks add `jest.test` or read-only `db.sql`.
+The agent exposes a single `js` tool that runs ES2023 JavaScript in a fresh QuickJS context per call (via [`run`](https://www.npmjs.com/package/run)) with synchronous host APIs. Standalone runs provide `fs` operations confined to the workspace (checked after resolving symlinks), while benchmark tasks add `jest.test` or read-only `db.sql`. The time limit covers tool calls too: a running call, including its host functions, is aborted at the deadline, and a turn cut off mid-stream is recorded with the number of deltas it streamed.
 
 ```sh
 node harness/agent.ts -w path/to/workspace "Fix the failing parser in src/parse.js"
@@ -56,17 +56,23 @@ The final answer prints to stdout and per-turn timings print to stderr. Full tra
 ```sh
 node bench/prepare.ts               # once: fetches data for committed task manifests (~2.3 GB on disk, mostly BIRD SQLite DBs)
 node bench/graders.ts               # verifies graders against gold answers
+npm test                            # harness and bench unit tests
 npm run smoke -- --config best      # <=5 min: vision preflight + one Aider JS task (list-ops)
 npm run full -- --config best       # 36 tasks: 12 ChartQA-human, 12 BIRD mini-dev, 12 Aider-polyglot JS (~50 min)
 npm run probe -- --config best      # decode throughput at 0/32K/96K + full-context needle fit probe at ctx-4K
 node bench/report.ts full           # renders results/<suite>.csv (full, smoke, or probe) as markdown
+node bench/summarize.ts --suite full --regrade   # rebuilds results/full.csv from its run dirs, re-grading each task
 ```
 
-The benchmark runner (`smoke` and `full`) manages its own `llama-server` on port `8090` (or targets an existing server via `--url`), and `probe` uses port `8091`. Both write logs to `runs/<config>/` and append summary rows to `results/*.csv`. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact).
+- **Servers:** the runner (`smoke` and `full`) starts its own `llama-server` on port `8090` (`--port` to change), `probe` on `8091`. Both refuse a port that is already in use. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact). To bench an already running server instead, pass `--url http://127.0.0.1:8080 --label <name>`; such runs have no memory columns.
+- **Outputs:** per-task transcripts and workspaces go to `runs/<config>/<suite>-<date>/`, one summary row to `results/<suite>.csv`. A run is `incomplete` when a task failed to set up, the harness or grader failed, or the server exited early; failed tasks stay in the denominator.
+- **Grading:** model-written code under `jest` and model-written SQL run under `sandbox-exec` with no network, writes only in the task workspace, and the Aider reference solutions unreadable. BIRD results compare as row sets, or as sequences for questions that ask for an order (`"ordered": true` in `bench/tasks/bird.json`).
+- **New bench sources** need a manifest (`bench/prepare.ts`), a grader (`bench/graders.ts`), and a task factory plus an entry in `KINDS` (`bench/suite.ts`).
 
-To validate a patched `llama.cpp` build against stock logits, backend op tests, graph placement, and `llama-bench` speed:
+To validate a patched `llama.cpp` build against stock logits, backend op tests, graph placement, and `llama-bench` speed (exits non-zero on a failed step or a mean KLD above 0.01):
 
 ```sh
+scripts/kld-baseline.sh <llama.cpp-b13065-source> <stock-bin-dir>   # once: KLD corpus (sha256-checked) and stock logits
 scripts/validate-patch.sh <patched-bin-dir>
 ```
 
@@ -74,19 +80,21 @@ scripts/validate-patch.sh <patched-bin-dir>
 
 | Path | Role |
 | --- | --- |
-| `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf` |
+| `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf`, pinned by revision and `scripts/models.sha256` |
 | `scripts/serve.sh` | Launches `llama-server` from `configs/<name>.args` |
+| `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
 | `scripts/validate-patch.sh` | Validates a PR #32808 build against stock logits, backend op tests, graph placement, and `llama-bench` |
+| `patches/` | PR #32808 rebased onto b13065, as built and validated here |
 | `configs/` | Server flag files: `best.args` (selected) plus candidate definitions |
-| `harness/` | Code-mode agent loop and QuickJS sandbox with workspace-confined host APIs |
-| `bench/` | Deterministic dataset preparation, task manifests, graders, benchmark runner, probes, and CSV reporter |
+| `harness/` | Code-mode agent loop (`agent.ts`), streaming client (`llm.ts`), and QuickJS sandbox with workspace-confined host APIs (`sandbox.ts`) |
+| `bench/` | Dataset preparation and task manifests (`prepare.ts`, `tasks/`), task definitions (`suite.ts`), graders and OS isolation (`graders.ts`, `isolate.ts`), runner, probes, summaries, and CSV reporter |
 | `results/` | Committed CSV summaries (`full.csv`, `smoke.csv`, `probe.csv`) |
 
 ## Selection criteria
 
 Target platform: Apple MacBook Pro M5 Pro (48 GB unified memory) running `llama.cpp` on Metal with vision and a speculative drafter. Criteria in priority order:
 
-1. **Hard resource bounds:** >100K usable context and <28 GiB Metal memory.
+1. **Hard resource bounds:** >100K usable context and <28 GB Metal memory.
 2. **Time-to-answer:** lowest wall-clock completion time across the benchmark suite.
 3. **Accuracy:** score across 12 ChartQA-human, 12 BIRD mini-dev (SQLite), and 12 Aider-polyglot JS tasks executed through the code-mode harness.
 
@@ -100,23 +108,24 @@ All evaluated variants share the `inkling2_loop` architecture: 26.07B parameters
 | **B** Caveling IQ3_S | [caveman-so/caveling-2-mini-GSQ-RCO-GGUF](https://huggingface.co/caveman-so/caveling-2-mini-GSQ-RCO-GGUF) | DASLab RCO experts, `Q8_0`/`BF16` attention | 11.6 GB (10.8 GiB) | `best`, `b-caveling-iq3s`, `b-nodraft` |
 | **C** Caveling NVFP4 | [caveman-so/caveling-2-mini-GGUF](https://huggingface.co/caveman-so/caveling-2-mini-GGUF) | Native NVFP4 experts, `BF16` attention | 18.2 GB (17.0 GiB) | `c-caveling-nvfp4`, `c-nodraft` |
 
-- **Shared auxiliary weights:** Caveling fine-tuned only the 168 attention projections, reporting ~40% fewer reasoning tokens at matched accuracy. Both `mmproj` (642 MB / 612 MiB) and the DSpark drafter weights (`mtp.safetensors`, 404 MB / 385 MiB in `Q8_0`) are byte-identical between Inkling-2-Mini and Caveling-2-Mini.
-- **Native DSpark support:** mainline `llama.cpp` (since b12720) runs DSpark speculative decoding on Inkling-2-Mini via `--spec-type draft-dspark` with recurrent-state checkpoint rollback. Both DASLab's and Caveling's `Q8_0` drafters load directly on b13065. If another build rejects a drafter over padded vs unpadded `markov_w1` layout ([llama.cpp #33091](https://github.com/ggml-org/llama.cpp/issues/33091)), substitute an alternate drafter GGUF via `scripts/download.sh fallback-drafters`.
+- **Shared auxiliary weights:** Caveling fine-tuned only the 168 attention projections and reports ~40% fewer reasoning tokens at matched accuracy (effort `xhigh`). The source weights of the vision projector and of the DSpark drafter (`mtp.safetensors`) are byte-identical between Inkling-2-Mini and Caveling-2-Mini. The GGUF conversions differ by repository, so `best` pairs DASLab's `mmproj` (642 MB) with Caveling's `Q8_0` drafter (404 MB).
+- **No rflx-infer:** Reflexivity's inference engine is not public (`research-reflexivity/inference-systems` holds only the paper), and their blog's claim that `llama.cpp` disables speculative decoding on Inkling 2 is outdated.
+- **Native DSpark support:** mainline `llama.cpp` (since about b12720) runs DSpark speculative decoding on Inkling-2-Mini via `--spec-type draft-dspark` with recurrent-state checkpoint rollback. Both DASLab's and Caveling's `Q8_0` drafters load directly on b13065. If another build rejects a drafter over padded vs unpadded `markov_w1` layout ([llama.cpp #33091](https://github.com/ggml-org/llama.cpp/issues/33091)), substitute an alternate drafter GGUF via `scripts/download.sh fallback-drafters`.
 
 ## Benchmark results
 
-Measured on an Apple M5 Pro (48 GB) using `llama.cpp` b13065 + PR #32808 at 128K context, `q8_0` KV cache, `-ub 512`, `-np 1`, and `reasoning_effort: "high"`. The full suite runs 36 tasks in fixed order with per-task caps of 3 min (ChartQA), 6 min (BIRD), and 10 min (Aider), up to 25 turns per task. Timeouts score 0 and count as the full cap.
+Measured on an Apple M5 Pro (48 GB) using `llama.cpp` b13065 + PR #32808 at 128K context, `q8_0` KV cache, `-ub 512`, `-np 1`, and `reasoning_effort: "high"`. The full suite runs 36 tasks in fixed order with per-task caps of 3 min (ChartQA), 6 min (BIRD), and 10 min (Aider), up to 25 turns per task. Timeouts score 0 and count as the full cap. Each configuration ran once. The runs predate the current harness, whose Aider prompt names `jest.test()` instead of `test()`; re-grading them with the current graders (isolated `jest`, ordered BIRD comparison) changed no verdict.
 
 | Config | Score | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Timeouts | Metal |
 | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **B Caveling IQ3_S + DSpark** (`best`) | **32/36** | 11/12 | 9/12 | 12/12 | **47.3 min** | 54.3 s | 75.6K | 31.6 | 0.59 | 0 | 15.7 GiB (`16,095 MiB`) |
-| B Caveling IQ3_S, undrafted | 30/36 | 11/12 | 8/12 | 11/12 | 50.7 min | 57.5 s | 83.9K | 32.8 | — | 2 | 14.0 GiB (`14,314 MiB`) |
-| A DASLab IQ3_S, undrafted | 31/36 | 11/12 | 9/12 | 11/12 | 75.2 min | 85.2 s | 132.6K | 32.3 | — | 2 | 13.8 GiB (`14,113 MiB`) |
+| **B Caveling IQ3_S + DSpark** (`best`) | **32/36** | 11/12 | 9/12 | 12/12 | **47.3 min** | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 15.7 GiB (`16,095 MiB`) |
+| B Caveling IQ3_S, undrafted | 30/36 | 11/12 | 8/12 | 11/12 | 50.7 min | 55.5 s | 83.9K | 32.8 | — | 2 | 14.0 GiB (`14,314 MiB`) |
+| A DASLab IQ3_S, undrafted | 31/36 | 11/12 | 9/12 | 11/12 | 75.2 min | 82.1 s | 132.6K | 32.3 | — | 2 | 13.8 GiB (`14,113 MiB`) |
 
-- **Caveling cuts time-to-answer through shorter reasoning traces.** Undrafted B generated 37% fewer tokens than undrafted A (83.9K vs 132.6K) at matching decode speed (32.8 vs 32.3 tok/s) and comparable accuracy, cutting total time-to-answer by 1.5× (50.7 vs 75.2 min). With DSpark enabled (`best`), total tokens dropped to 75.6K and runtime to 47.3 min (1.6× faster than A).
+- **Caveling cuts time-to-answer by generating less.** Undrafted B generated 37% fewer tokens than undrafted A (83.9K vs 132.6K) at matching decode speed (32.8 vs 32.3 tok/s) and comparable accuracy, cutting total time-to-answer by 1.5× (50.7 vs 75.2 min). The drafted run (`best`) generated 75.6K tokens in 47.3 min (1.6× faster than A).
 - **Candidate C (NVFP4) trails B on throughput and memory headroom.** It passed smoke (101.2 s) and shares B's fine-tune, yet decodes at 15.5% lower throughput (30.5 vs 36.1 tok/s, or 18% longer per token) and consumes 20.5 GiB of Metal undrafted (22.3 GiB with DSpark), so a full run was skipped.
-- **DSpark breaks roughly even on real agent trajectories.** Aggregate decode rate on `best` was 4% lower than undrafted B (31.6 vs 32.8 tok/s) at 0.59 overall acceptance (mean accepted length 2.77 tokens/step, per-position acceptance 0.74, 0.57, 0.45). The 7% shorter total runtime and +2 score reflect run-to-run variance from fewer generated tokens and zero timeouts. DSpark remains enabled in `best` because it meets the drafter requirement at neutral wall-clock cost while staying well under the 28 GiB Metal limit.
-- **Task breakdown on `best`:** ChartQA 2.1 min (11/12), BIRD 18.9 min (9/12), and Aider 26.3 min (12/12). Every full run completed cleanly across all 36 tasks, with all failures coming from wrong answers, per-task time caps, or the 25-turn limit. Multi-turn KV cache reuse on `best` covered 91% of prompt tokens (1.08M cached vs 102K newly prefilled).
+- **DSpark breaks roughly even on real agent trajectories.** Aggregate decode rate on `best` was 4% lower than undrafted B (31.6 vs 32.8 tok/s) at 0.59 overall acceptance (mean accepted length 2.77 tokens/step, per-position acceptance 0.74, 0.57, 0.45). From one run each, the 7% shorter total runtime and +2 score of `best` over undrafted B cannot be told apart from run-to-run variance: that run happened to generate 10% fewer tokens and hit no timeouts. DSpark remains enabled in `best` because it meets the drafter requirement at neutral wall-clock cost while staying well under the 28 GB Metal limit.
+- **Task breakdown on `best`:** ChartQA 2.1 min (11/12), BIRD 18.9 min (9/12), and Aider 26.3 min (12/12). All three full runs completed all 36 tasks without harness or server errors; every failure is a wrong answer, a per-task time cap, or the 25-turn limit. Multi-turn KV cache reuse on `best` covered 91% of prompt tokens (1.08M cached vs 102K newly prefilled).
 
 ## Measurement insights
 
@@ -142,7 +151,7 @@ Numerical validation via `scripts/validate-patch.sh` passes all 5,694 `FLASH_ATT
 | Batched (`-c 8192`, `q8_0` KV) | 0.0055 | 0.26 | 98.2% |
 | Single-token vec kernel (`-c 2048`, `-ub 1`, `f16` KV) | 0.0016 | 0.07 | 99.5% |
 
-Use unmemorized code and prose for KLD validation (this repository's source gives PPL 1.64 at `-c 8192`). Memorized public corpora such as Exercism instructions yield PPL 1.10 and mask numerical divergence.
+Use unmemorized code and prose for KLD validation (this repository's source gives PPL 1.64 at `-c 8192`). Memorized public corpora such as Exercism instructions yield PPL 1.10 and mask numerical divergence. `scripts/kld-baseline.sh` rebuilds the exact corpus used here (this repository at `fc5b2cc`, the start of `convert_hf_to_gguf.py` at b13065, and the Exercism instructions) and the stock logits.
 
 ### Speculative decoding analysis
 
@@ -193,6 +202,6 @@ Decode probe across all three candidates (effort `high`, 128K context, `q8_0` KV
 
 Fit probe for `best` at 128K context:
 
-- **Long-context retrieval:** a single 126,608-token prompt (filler with a mid-context needle) prefilled at 275.3 tok/s (7.7 min), retrieved the needle accurately, and decoded at 15.6 tok/s (compared to ~36 tok/s at short context).
-- **Metal memory breakdown (`15.7 GiB` / `16,091 MiB`):** 10.0 GiB (`10,201 MiB`) target weights, 2.3 GiB (`2,321 MiB`) context (`q8_0` KV across 8 global visits, 1K SWA, and ShortConv state), 1.1 GiB (`1,090 MiB`) compute, and 2.4 GiB (`2,477 MiB`) drafter plus `mmproj`. This stays well below the 28 GiB limit and leaves headroom for larger context windows.
-- **Process footprint:** peaked at 21.4 GiB during the single-prompt fit probe (11.2 GiB dirty footprint plus 10.2 GiB resident mmapped weights) and 26.0 GiB across the 36-task full benchmark (16.5 GiB peak dirty) as the default 8,192 MiB `--cache-ram` prompt cache accumulated across tasks.
+- **Long-context retrieval:** a single 126,608-token prompt (filler with a mid-context needle) prefilled at 275.3 tok/s (7.7 min), retrieved the needle accurately, and decoded at 15.6 tok/s. With the same drafter, the decode probe gives 30.4 tok/s at depth 0 and 30.2 tok/s at 8K.
+- **Metal memory breakdown (`15.7 GiB` / `16,091 MiB`):** 10.0 GiB (`10,201 MiB`) target weights, 2.3 GiB (`2,321 MiB`) context (`q8_0` KV across 8 global visits, 1K SWA, and ShortConv state), 1.1 GiB (`1,090 MiB`) compute, and 2.4 GiB (`2,477 MiB`) drafter plus `mmproj`. This stays well below the 28 GB limit and leaves headroom for larger context windows.
+- **Process memory (estimate):** the peak dirty footprint plus the resident mmapped weights at exit, which need not peak together. It came to 21.4 GiB (23.0 GB) for the single-prompt fit probe (11.2 GiB dirty plus 10.2 GiB mapped). Across the 36-task full benchmark it reached 26.0 GiB (27.9 GB, with 16.5 GiB peak dirty) as the default 8,192 MiB `--cache-ram` prompt cache accumulated across tasks.
