@@ -23,8 +23,10 @@ export function extractAnswer(text: string): string | undefined {
   return m?.[1].replace(/\*+/g, '').replace(/^["'`]+|["'`.]+$/g, '').trim();
 }
 
-const toNumber = (s: string) => {
+const toNumber = (s: string): number | undefined => {
   const t = s.replace(/[,$€£%\s]/g, '').replace(/[a-z]+$/i, '');
+  const frac = /^([-+]?\d*\.?\d+)\/(\d*\.?\d+)$/.exec(t); // "29/12"
+  if (frac) return Number(frac[1]) / Number(frac[2]);
   return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? Number(t) : undefined;
 };
 const norm = (s: string) => s.toLowerCase().replace(/[\s.]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -119,7 +121,7 @@ if (import.meta.main) {
   const load = async (f: string) => JSON.parse(await readFile(path.join(TASKS, f), 'utf8'));
   const ok = (cond: boolean, msg: string) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) process.exitCode = 1; };
 
-  ok(chartqaCorrect('13%', ['12']) === false && chartqaCorrect('12.3%', ['12']) && chartqaCorrect('12.5', ['12.0']) && chartqaCorrect('Yes', ['yes']), 'chartqa relaxed match');
+  ok(chartqaCorrect('13%', ['12']) === false && chartqaCorrect('12.3%', ['12']) && chartqaCorrect('12.5', ['12.0']) && chartqaCorrect('Yes', ['yes']) && chartqaCorrect('73/60', ['1.216666667']), 'chartqa relaxed match');
   ok(extractAnswer('blah\n**Answer:** 42.') === '42', 'chartqa answer extraction');
   const chart = await load('chartqa.json').catch(() => undefined);
   for (const t of (chart?.tasks ?? []) as ChartTask[]) ok(chartqaCorrect(extractAnswer(`Answer: ${t.answers[0]}`), t.answers), `chartqa gold ${t.id}`);
