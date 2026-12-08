@@ -80,3 +80,12 @@ Setup: DASLab IQ3_S, `llama-bench -fa 1 -ngl 99 -p 512 -n 128`, `-ub 512`. Model
   - `test-backend-ops -b MTL0 -o FLASH_ATTN_EXT`: 5,696 cases OK and 0 failing.
 - **q8_0 KV costs nothing in speed** (it's slightly faster at depth) and halves KV memory. It's the default from here on.
 - **Pick the KLD reference text carefully.** The first corpus, Exercism instructions, gave PPL 1.10: it's memorized and too easy to show differences. The reference now leads with this repo's own code (PPL 1.64 at c 8192).
+- **Installed.** `darwin-rebuild switch` put the patched build on PATH: `llama-server --version` → `5bc3f57+pr32808`, the same store path that was validated. The bench therefore uses plain `llama-server`.
+
+### 2026-12-08: first end-to-end run (candidate A, 128K ctx, q8_0 KV, DSpark n-max 3)
+
+- **Vision preflight:** one ChartQA image question at effort `low` was answered correctly in 5 s. Images are capped at 1,024 tokens by default (the model supports 4,096, via `--image-max-tokens`).
+- **Smoke (`list-ops`, effort `high`): pass in 118 s.** That breaks down as 8 turns, 4,377 generated tokens at about 40 tok/s, and 61% draft acceptance. Most of the time was one 100 s turn that reasoned and then wrote the whole file. The other turns took 1–4 s each.
+- **Prompt cache reuse works across agent turns.** Turn 2 onwards prefills only the new tokens, e.g. `prompt 8 (cached 924)`. This relies on round-tripping `reasoning_content`, which `--reasoning-preserve` (on by default) keeps in the template.
+- **Metal memory at 128K ctx, from llama.cpp's exit breakdown: 15.9 GB.** That's 10.0 GB model, 2.3 GB context (q8_0 KV for 8 global visits plus 1K SWA plus ShortConv state), 1.1 GB compute, and 2.5 GB for the drafter and mmproj. The 28 GB limit leaves room for a larger context.
+- **Drafter files.** DASLab's `dspark-Inkling-2-Mini-Q8_0.gguf` loads as-is; the #33091 format issue didn't occur with this file. The fallback drafters weren't needed.
