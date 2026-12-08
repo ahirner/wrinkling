@@ -80,7 +80,7 @@ const url = server.url;
 const chat = async (content: string, maxTokens: number, effort: string) => {
   const r = await streamChat(url, { messages: [{ role: 'user', content }], max_tokens: maxTokens, reasoning_effort: effort, temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0 });
   if (!r.timings) throw new Error('server sent no timings');
-  return { text: r.content, t: r.timings };
+  return { text: r.content, reasoning: r.reasoning, finish: r.finishReason, t: r.timings };
 };
 try {
   log(`server up in ${(server.loadMs / 1000).toFixed(1)} s, ctx ${ctx}`);
@@ -117,12 +117,14 @@ try {
     const half = filler(Math.floor((ctx - 4096) / 2));
     const needle = 'The secret passphrase for the vault is "amber-kestrel-42".';
     const content = `${half}\n\n${needle}\n\n${half}\n\n---\n\nWhat is the secret passphrase for the vault mentioned in the text above? Reply with the passphrase only.`;
-    const { text, t } = await chat(content, 256, 'low');
+    const { text, reasoning, finish, t } = await chat(content, 1024, 'low');
     const fitMem = processMemory(server.proc.pid!);
     record({
       mode: 'fit', depth: t.prompt_n + (t.cache_n ?? 0), kind: 'needle', effort: 'low', prompt_n: t.prompt_n, cached_n: t.cache_n,
       pp_tps: tps(t.prompt_n, t.prompt_ms), gen_n: t.predicted_n, tg_tps: tps(t.predicted_n, t.predicted_ms),
-      needle: text.includes('amber-kestrel-42') ? 'ok' : `wrong: ${text.slice(0, 80)}`,
+      needle: text.includes('amber-kestrel-42') ? 'ok'
+        : finish === 'length' ? `truncated${reasoning.includes('amber-kestrel-42') ? ', found in reasoning' : ''}`
+        : `wrong: ${text.slice(0, 80)}`,
       ...memoryColumns(fitMem, undefined),
     });
   }
