@@ -22,7 +22,7 @@ scripts/download.sh   # downloads the ~12.7 GB (11.8 GiB) needed by the best con
 npm install           # installs the harness's only dependency: run (QuickJS sandbox)
 ```
 
-`scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `fallback-drafters`, or `small`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
+`scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, or `small`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
 
 ## Serving
 
@@ -30,7 +30,7 @@ npm install           # installs the harness's only dependency: run (QuickJS san
 scripts/serve.sh best   # serves on :8080 (override via PORT and LLAMA_SERVER), logs to runs/best/server.log
 ```
 
-Append extra `llama-server` flags after the config name to override defaults for a session. The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with the following runtime contracts:
+Append extra `llama-server` flags after the config name to override defaults for a session. Configs with `--engine inkling-metal4` start that engine's Python server instead (`PYTHON`, default `.venv/bin/python`). The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with the following runtime contracts:
 
 - **Sampling:** set `temperature: 1.0`, `top_p: 1.0`, `top_k: 0`, and `min_p: 0`. These match Inkling-2-Mini's recommended settings and override `llama.cpp` defaults (configured both on the server and per request by the harness).
 - **Reasoning effort:** pass `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or a number in `0`–`0.99`, defaulting to `high`). Control thinking depth exclusively with `reasoning_effort`, because `--reasoning-budget` re-arms on every thinking block ([llama.cpp #32836](https://github.com/ggml-org/llama.cpp/issues/32836)).
@@ -64,7 +64,7 @@ node bench/report.ts full           # renders results/<suite>.csv (full, smoke, 
 node bench/summarize.ts --suite full --regrade   # rebuilds results/full.csv from its run dirs, re-grading each task
 ```
 
-- **Servers:** the runner (`smoke` and `full`) starts its own `llama-server` on port `8090` (`--port` to change), `probe` on `8091`. Both refuse a port that is already in use. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact). To bench an already running server instead, pass `--url http://127.0.0.1:8080 --label <name>`; such runs have no memory columns.
+- **Servers:** the runner (`smoke` and `full`) starts its own server (`llama-server`, or the inkling-metal4 server for `--engine inkling-metal4` configs) on port `8090` (`--port` to change), `probe` on `8091`. Both refuse a port that is already in use. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact). To bench an already running server instead, pass `--url http://127.0.0.1:8080 --label <name>`; such runs have no memory columns.
 - **Outputs:** per-task transcripts and workspaces go to `runs/<config>/<suite>-<date>/`, one summary row to `results/<suite>.csv`. A run is `incomplete` when a task failed to set up, the harness or grader failed, or the server exited early; failed tasks stay in the denominator.
 - **Grading:** model-written code under `jest` and model-written SQL run under `sandbox-exec` with no network, writes only in the task workspace, and the Aider reference solutions unreadable. BIRD results compare as row sets, or as sequences for questions that ask for an order (`"ordered": true` in `bench/tasks/bird.json`).
 - **New bench sources** need a manifest (`bench/prepare.ts`), a grader (`bench/graders.ts`), and a task factory plus an entry in `KINDS` (`bench/suite.ts`).
@@ -81,11 +81,13 @@ scripts/validate-patch.sh <patched-bin-dir>
 | Path | Role |
 | --- | --- |
 | `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf`, pinned by revision and `scripts/models.sha256` |
-| `scripts/serve.sh` | Launches `llama-server` from `configs/<name>.args` |
+| `scripts/serve.sh` | Launches the server of `configs/<name>.args` (`llama-server` unless the config names `--engine inkling-metal4`) |
+| `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` loop controllers, then the engine's `quantize_models.sh` |
 | `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
 | `scripts/validate-patch.sh` | Validates a PR #32808 build against stock logits, backend op tests, graph placement, and `llama-bench` |
 | `patches/` | PR #32808 rebased onto b13065, as built and validated here |
-| `configs/` | Server flag files: `best.args` (selected) plus candidate definitions |
+| `configs/` | Server flag files: `best.args` (selected) plus candidate definitions and `metal4-*.args` |
+| `engines/inkling-metal4` | Submodule: [inkling-metal4](https://github.com/taharafiq/inkling-metal4) fused Metal 4 engine with an OpenAI-compatible server, plus local commits (mainline GGUF layout, `/tokenize`, SSE keepalives, current llama.cpp recipe fixes) |
 | `harness/` | Code-mode agent loop (`agent.ts`), streaming client (`llm.ts`), and QuickJS sandbox with workspace-confined host APIs (`sandbox.ts`) |
 | `bench/` | Dataset preparation and task manifests (`prepare.ts`, `tasks/`), task definitions (`suite.ts`), graders and OS isolation (`graders.ts`, `isolate.ts`), runner, probes, summaries, and CSV reporter |
 | `results/` | Committed CSV summaries (`full.csv`, `smoke.csv`, `probe.csv`) |
