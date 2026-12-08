@@ -51,3 +51,32 @@ Candidates:
   - `--reasoning-budget` re-arms on every thinking block (#32836). Don't use it.
   - Recommended sampling is temp 1.0, top-p 1.0, top-k 0, min-p 0. These differ from llama.cpp's defaults, so set them explicitly.
   - Reasoning effort goes in the request as `reasoning_effort`: `none|minimal|low|medium|high|xhigh|max`, or a number from 0 to 0.99. The default is `high`.
+
+### 2026-12-08: stock b13065 vs the PR #32808 patch (Metal)
+
+Setup: DASLab IQ3_S, `llama-bench -fa 1 -ngl 99 -p 512 -n 128`, `-ub 512`. Model facts from the GGUF:
+- 24 layers; layers 5, 11, 17 and 23 are global and the rest use a 1024-token sliding window. With the middle 12 layers looped 3×, that is 8 global-attention visits per token.
+- 24 query heads and 8 KV heads, head dim 128.
+- Vocab 201,024 (padded) vs 200,058 unpadded.
+
+| build | KV | pp512 | tg128 | pp512 @ 32K | tg128 @ 32K | pp512 @ 64K | tg128 @ 64K | graph splits |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| stock | f16 | 435 | 21.1 | 55.8 | 3.95 | n/a | n/a | 98 |
+| patched | f16 | 509 | 35.3 | 401 | 29.2 | 312 | 26.5 | 2 |
+| patched | q8_0 | 594 | 34.2 | 391 | 30.1 | 321 | 27.8 | 2 |
+
+- **Stock runs the global flash-attention on the CPU even with f16 KV.** It doesn't fall back to unfused Metal attention as reported elsewhere. This shows as 98 graph splits with a small Metal compute buffer (788 MiB) plus a ~300 MiB CPU one.
+  - The cost is large even at depth 0: decode is 21 tok/s vs 35 tok/s patched.
+  - At 32K, decode is 7.6× slower and prefill 7× slower.
+  - Filling 64K on stock would take about 30 min, so it wasn't measured.
+- **The patch (hand-rebased onto b13065, see `../nix-dots/patches/`) keeps everything on Metal.** The graph has 2 splits and the Metal compute buffer stays at 788 MiB, the same as stock. `scripts/validate-patch.sh` checks it against stock logits (`llama-perplexity --kl-divergence`, 2 chunks of fresh code and prose):
+
+  | path | mean KLD | 99.9% KLD | same top token |
+  |---|---:|---:|---:|
+  | batched (c 8192, f16 KV) | 0.0037 | 0.20 | 98.5% |
+  | batched (c 8192, q8_0 KV) | 0.0055 | 0.26 | 98.2% |
+  | single-token vec kernel (c 2048, `-ub 1`) | 0.0016 | 0.07 | 99.5% |
+
+  - `test-backend-ops -b MTL0 -o FLASH_ATTN_EXT`: 5,696 cases OK and 0 failing.
+- **q8_0 KV costs nothing in speed** (it's slightly faster at depth) and halves KV memory. It's the default from here on.
+- **Pick the KLD reference text carefully.** The first corpus, Exercism instructions, gave PPL 1.10: it's memorized and too easy to show differences. The reference now leads with this repo's own code (PPL 1.64 at c 8192).
