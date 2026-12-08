@@ -8,6 +8,7 @@ Local Inkling-2-Mini serving setup on `llama.cpp` (Metal), paired with a minimal
 - **Context:** 128K configured. A 126.6K-token prompt prefilled in 7.7 min (275.3 tok/s), retrieved a mid-context test phrase, and decoded at 15.6 tok/s at that depth, against 30.4 tok/s at depth 0 with the same drafter.
 - **Memory:** 15.7 GiB (16.9 GB, `16,095 MiB`) of Metal at 128K, well under the 28 GB limit. The whole-process estimate peaked at 21.4 GiB (23.0 GB) on the 126.6K fit probe and at 26.0 GiB (27.9 GB) across the full bench, as the default 8 GiB `--cache-ram` prompt cache filled. `--cache-ram 2048` trims host RAM.
 - **Throughput:** 31.6 tok/s average decode across the full bench (0.59 draft acceptance). Undrafted, the IQ3_S candidates decode at ~36 tok/s at short context; `llama-bench` (`q8_0` KV) gives 30.1 tok/s at 32K and 27.8 tok/s at 64K. Stock b13065 without PR #32808 manages 3.95 tok/s at 32K (`f16` KV).
+- **Alternative engine:** [inkling-metal4](#inkling-metal4-experiments) decodes 2.6× faster at short context and finished the bench sooner on Caveling NVFP4 (38.1 min), but scores 27/36: it decodes greedily only, and 4 tasks per run loop until the 32K-token turn cap.
 
 ## Prerequisites
 
@@ -128,6 +129,50 @@ Measured on an Apple M5 Pro (48 GB) using `llama.cpp` b13065 + PR #32808 at 128K
 - **Candidate C (NVFP4) trails B on throughput and memory headroom.** It passed smoke (101.2 s) and shares B's fine-tune, yet decodes at 15.5% lower throughput (30.5 vs 36.1 tok/s, or 18% longer per token) and consumes 20.5 GiB of Metal undrafted (22.3 GiB with DSpark), so a full run was skipped.
 - **DSpark breaks roughly even on real agent trajectories.** Aggregate decode rate on `best` was 4% lower than undrafted B (31.6 vs 32.8 tok/s) at 0.59 overall acceptance (mean accepted length 2.77 tokens/step, per-position acceptance 0.74, 0.57, 0.45). From one run each, the 7% shorter total runtime and +2 score of `best` over undrafted B cannot be told apart from run-to-run variance: that run happened to generate 10% fewer tokens and hit no timeouts. DSpark remains enabled in `best` because it meets the drafter requirement at neutral wall-clock cost while staying well under the 28 GB Metal limit.
 - **Task breakdown on `best`:** ChartQA 2.1 min (11/12), BIRD 18.9 min (9/12), and Aider 26.3 min (12/12). All three full runs completed all 36 tasks without harness or server errors; every failure is a wrong answer, a per-task time cap, or the 25-turn limit. Multi-turn KV cache reuse on `best` covered 91% of prompt tokens (1.08M cached vs 102K newly prefilled).
+
+## inkling-metal4 experiments
+
+[inkling-metal4](https://github.com/taharafiq/inkling-metal4) v17.0 (`engines/inkling-metal4`) is a fused Metal 4 engine for Inkling-2-Mini with DSpark tree drafting and its own OpenAI-compatible server. Its recipe keeps the native NVFP4 experts and quantizes the dense projections, loop controllers and output head to `Q4_0` (14.94 GB). Two targets went through it: Unsloth's `UD-Q8_K_XL` (the engine's recommendation) and Caveling NVFP4 (the fine-tune in `best`, `BF16` attention). Both use Unsloth's DSpark drafter (`Q4_0`, Markov head `BF16`, 271 MB) and the F16 `mmproj`, at 128K context with `f16` KV.
+
+```sh
+git submodule update --init
+scripts/download.sh core && scripts/download.sh metal4
+(cd engines/inkling-metal4 && make)   # Apple clang + Metal 4 SDK; in a nix shell: env -u SDKROOT -u NIX_CFLAGS_COMPILE -u NIX_LDFLAGS DEVELOPER_DIR=/Library/Developer/CommandLineTools make CXX=/usr/bin/clang++
+scripts/metal4-weights.sh models/metal4/unsloth models/unsloth__Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q8_K_XL.gguf
+scripts/metal4-weights.sh models/metal4/caveling models/caveman-so__caveling-2-mini-GGUF/Caveling-2-Mini-NVFP4.gguf
+npm run full -- --config metal4-caveling
+```
+
+Full suite, same tasks and caps as above:
+
+| Config | Score | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Turn-cap loops | Process memory |
+| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `metal4-caveling` | 27/36 | 11/12 | 7/12 | 9/12 | **38.1 min** | 21.6 s | 178.6K | 86.7 | 0.74 | 4 (25.2 min) | 20.1 GiB |
+| `metal4-unsloth` | 25/36 | 11/12 | 6/12 | 8/12 | 58.9 min | 44.1 s | 252.2K | 78.3 | 0.62 | 4 (28.7 min) | 20.1 GiB |
+| `best` (`llama.cpp`) | **32/36** | 11/12 | 9/12 | 12/12 | 47.3 min | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 26.0 GiB (estimate) |
+
+Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`) and the 126.6K fit probe:
+
+| Config | @0 | @32K | @96K | Fit prefill | Fit decode | Needle |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `metal4-caveling` | 70.7 | 48.8 | 24.2 | 456.2 tok/s (4.6 min) | 19.2 | found |
+| `metal4-unsloth` | 67.7 | 40.9 | 23.1 | 428.8 tok/s (4.9 min) | 9.4 | found |
+| `best` | 27.5 | 23.9 | 18.9 | 275.3 tok/s (7.7 min) | 15.6 | found |
+
+- **Greedy decoding costs more than the speed gains.** The engine always takes the argmax and ignores `temperature`/`top_p`, while Inkling recommends temperature 1.0. In each run 4 tasks fell into a reasoning loop that repeats a check until the 32K-token turn cap (e.g. "Now, let me also double check the … test … Done above. ✓"), and all 4 failed. On Caveling those loops took 25.2 of 38.1 min and 76% of the generated tokens; the other 32 tasks finished in 12.9 min. `best` solved all 5 tasks that looped in either run.
+- **Caveling keeps its shorter reasoning under 4-bit attention.** It generated 29% fewer tokens than Unsloth's weights and halved the median task time (21.6 vs 44.1 s), so `Q4_0` attention did not erase the fine-tune's benefit.
+- **The speedup shrinks with depth.** Against `best`, decode is 2.6× faster at depth 0, 2.0× at 32K and 1.3× at 96K. At 32K and beyond, prefill is about 1.6–1.9× faster.
+- **Memory stays under the limit:** 20.1 GiB (21.6 GB) peak process footprint over the full bench. All of it is Metal buffers: the no-copy weight mappings count as dirty GPU memory, and the KV is `f16` for the whole 128K context.
+- **Prompt cache reuse needs exact extensions.** The engine reuses its KV only when a prompt extends the previous sequence, as each agent turn does (87–92% of prompt tokens cached), so the decode probe's shared filler is prefilled again for every prompt.
+- **`best` stays selected.** `metal4-caveling` has the lowest time-to-answer, but it scores 5 tasks fewer, 4 of them lost to greedy loops, and it cannot use the recommended sampling. Temperature sampling, or a loop guard, in the engine is the open step.
+
+The recipe needed adapting to current inputs and `llama.cpp` (local submodule commits, plus `scripts/metal4-weights.sh`). Output sizes still match upstream's 14.94 GB and 271 MB:
+
+- **Mainline GGUF layout:** Unsloth's root files and Caveling now use mainline's `inkling2_loop` layout. Its tensors are byte-identical to the `inkling2` layout the engine read; only the loop tensors are named and grouped differently, so the engine now reads both layouts.
+- **Experts of layers 20–23** ship as `BF16` (Unsloth) or `Q8_0` (Caveling), but the engine runs only NVFP4 or `BF16` experts, and only NVFP4 on its fast path. `scripts/gguf-retype.ts` converts them to NVFP4 with per-expert global scales, the format of the native layers (relative RMSE 0.095 on layer 20, against 0.105 for ggml's NVFP4 without global scales and 0.087 for `Q4_0`).
+- **Loop controllers:** `llama-quantize` (b12611+) keeps Inkling's loop tensors unquantized, so `gguf-retype.ts` quantizes them to `Q4_0` as the recipe intends (Caveling stores them as `F32`, which the engine cannot run).
+- **Drafter:** the engine reads Unsloth's original DSpark format, now `dspark-Inkling-2-Mini-Q8_0_Old.gguf`; the root and Caveling drafters use mainline's newer format.
+- **Server:** an SSE keepalive during long prefills, and `/tokenize` for the probe.
 
 ## Measurement insights
 
