@@ -3,7 +3,7 @@
 **Pick:** [Caveling-2-Mini GSQ-RCO IQ3_S](https://huggingface.co/caveman-so/caveling-2-mini-GSQ-RCO-GGUF) with the BF16 mmproj (vision) and the DSpark Q8_0 drafter. It runs at 128K context with q8_0 KV on llama.cpp b13065 plus PR #32808 (`configs/best.args`).
 
 - **Bench:** 32/36 tasks in 47.3 min, the fastest and best-scoring of the finalists.
-- **Memory:** 16.1 GB of Metal at 128K.
+- **Memory:** 16.1 GB of Metal at 128K. A fill to 126.6K tokens with a needle in the middle worked: the needle was found, the whole process peaked at 21.4 GB, and Metal stayed at 16.1 GB.
 - **Speed:** decode averaged 31.6 tok/s over the bench; without drafting it's about 36 tok/s at short context and 28 tok/s at 64K.
 
 ## How to use
@@ -186,3 +186,14 @@ Verifying 3 drafted tokens therefore costs 2.1× a normal decode step, and draft
 - **C decodes about 18% slower** because its weights are 18 GB. It would need about 18% fewer generated tokens to match B on time-to-answer.
 - **The drafter's Metal cost is about 1.8 GB**, mostly its context.
 - **Full bench finalists:** B without drafter, A without drafter, B with drafter (to measure the drafter on the real mix), and C without drafter.
+
+### 2026-12-08: final checks
+
+- **Fit for `best` at 128K.** One prompt of 126,608 tokens (filler with a needle in the middle) was prefilled at 275 tok/s on average, which took 7.7 min. The needle was retrieved.
+  - Decode at that depth is 15.6 tok/s, against about 36 at short context.
+  - Metal memory: 16.1 GB, from the exit breakdown. That's 10.2 GB model, 2.3 GB context, 1.1 GB compute, and 2.5 GB for the drafter and mmproj.
+  - Whole process: 21.4 GB peak, which is 11.2 GB dirty plus 10.2 GB of resident mmapped weights.
+  - Over the full bench the footprint peaked at 26.0 GB, because the RAM prompt cache (`--cache-ram`, 8 GB by default) fills across tasks. Pass `--cache-ram 2048` if total RAM matters more than switching between conversations.
+- **Use streaming for long prompts.** Node's `fetch` aborts a request after 300 s without response headers. A non-streaming request with about 100K new tokens takes longer than that to prefill. With `stream: true`, llama-server sends headers at once and an SSE keepalive every 30 s, so the harness, which always streams, is fine. The probe now streams too.
+- **The original spec `optimal-inkling.txt` was removed with a revert commit.** Its goal and priorities are in "Goal" above.
+

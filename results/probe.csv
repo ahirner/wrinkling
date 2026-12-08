@@ -116,3 +116,4 @@ date,config,args,commit,ctx,mode,depth,kind,prompt_n,cached_n,pp_tps,gen_n,tg_tp
 2026-12-08T12-33-09,c-caveling-nvfp4,,b5816b0,131072,decode,8192,code/high,8111,12,533.5,512,29.4,0.408,,,4.43,22797,16907,2321,1090,2477,sweep-model: C greedy n-max 3
 2026-12-08T12-33-09,c-caveling-nvfp4,,b5816b0,131072,decode,8192,sql/high,528,7607,430.3,512,31.5,0.476,,,4.43,22797,16907,2321,1090,2477,sweep-model: C greedy n-max 3
 2026-12-08T12-33-09,c-caveling-nvfp4,,b5816b0,131072,decode,8192,prose/high,477,7619,451,512,21.5,0.22,,,4.43,22797,16907,2321,1090,2477,sweep-model: C greedy n-max 3
+2026-12-08T15-46-40,best,,4e5c6e9,131072,fit,126608,needle,126608,0,275.3,142,15.6,,ok,21.42,11.24,16091,10201,2321,1090,2477,fit: final config

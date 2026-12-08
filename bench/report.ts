@@ -26,8 +26,8 @@ if (which === 'probe') {
   const groups = new Map<string, Record<string, string>[]>();
   for (const r of rows.filter((r) => r.mode === 'decode')) groups.set(label(r), [...(groups.get(label(r)) ?? []), r]);
   const depths = [...new Set(rows.filter((r) => r.mode === 'decode').map((r) => Number(r.depth)))].sort((a, b) => a - b);
-  console.log(`| config | ${depths.map((d) => `tok/s @${d / 1024}K | acc @${d / 1024}K`).join(' | ')} | effort |`);
-  console.log(`|---|${depths.map(() => '---:|---:').join('|')}|---|`);
+  if (depths.length) console.log(`| config | ${depths.map((d) => `tok/s @${d / 1024}K | acc @${d / 1024}K`).join(' | ')} | effort |`);
+  if (depths.length) console.log(`|---|${depths.map(() => '---:|---:').join('|')}|---|`);
   for (const [k, rs] of groups) {
     const cells = depths.flatMap((d) => {
       const at = rs.filter((r) => Number(r.depth) === d);

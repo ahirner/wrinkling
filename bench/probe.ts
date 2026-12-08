@@ -62,15 +62,31 @@ const filler = (n: number) => {
   return corpus.repeat(reps) + corpus.slice(0, Math.floor((rest / corpusTokens) * corpus.length));
 };
 
+// Streams the response: llama-server sends headers at once and keepalives during long prefills,
+// whereas a non-streaming request trips fetch's 300 s headers timeout on ~100K-token prompts.
 async function chat(content: string, maxTokens: number, effort = 'none') {
   const t0 = performance.now();
   const res = await fetch(`${url}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ messages: [{ role: 'user', content }], max_tokens: maxTokens, reasoning_effort: effort, temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0 }),
+    body: JSON.stringify({ messages: [{ role: 'user', content }], max_tokens: maxTokens, reasoning_effort: effort, temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0, stream: true }),
   });
-  const j: any = await res.json();
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(j).slice(0, 500)}`);
-  return { text: j.choices[0].message.content ?? '', t: j.timings ?? {}, ms: performance.now() - t0 };
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  let text = '', t: any = {}, buf = '';
+  const dec = new TextDecoder();
+  for await (const chunk of res.body as any as AsyncIterable<Uint8Array>) {
+    buf += dec.decode(chunk, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith('data:') || line === 'data: [DONE]') continue;
+      const ev = JSON.parse(line.slice(5));
+      if (ev.error) throw new Error(`server error: ${JSON.stringify(ev.error)}`);
+      if (ev.timings) t = ev.timings;
+      text += ev.choices?.[0]?.delta?.content ?? '';
+    }
+  }
+  return { text, t, ms: performance.now() - t0 };
 }
 
 const rows: Record<string, string | number>[] = [];
