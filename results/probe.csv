@@ -1,0 +1,52 @@
+date,config,args,commit,ctx,mode,depth,kind,prompt_n,cached_n,pp_tps,gen_n,tg_tps,draft_acc,needle,mem_gb,footprint_peak_gb,mtl_used_mib,model_mib,context_mib,compute_mib,other_mib,note
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,0,code,66,0,122.6,512,30.1,0.339,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,0,sql,68,10,211.9,512,36.5,0.494,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,0,prose,29,10,88.2,512,26.7,0.263,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,8192,code,8111,10,564.5,512,33.1,0.458,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,8192,sql,528,7605,440.2,512,34,0.472,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,8192,prose,477,7617,462.9,512,24.9,0.25,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,32768,code,25138,7617,468.7,512,22.8,0.326,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,32768,sql,528,32239,337.1,512,29.3,0.528,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-27-26,a-daslab-iq3s,,26f9546,131072,decode,32768,prose,477,32251,347.5,512,21.8,0.319,,,5.6,15891,10001,2321,1090,2477,baseline n-max 3
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,0,code/high,68,0,108.1,512,34.3,0.443,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,0,sql/high,68,12,217.3,512,28.3,0.479,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,0,prose/high,29,12,65.6,512,19.4,0.207,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,8192,code/high,8111,12,446.2,512,27.6,0.432,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,8192,sql/high,528,7607,369,512,26.5,0.389,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-31-56,a-daslab-iq3s,--spec-type none,6ecd36a,131072,decode,8192,prose/high,477,7619,414.9,512,21.4,0.24,,,4.42,15891,10001,2321,1090,2477,sweep-draft: no drafter
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,0,code/high,68,0,150,512,31.4,0.438,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,0,sql/high,68,12,215.1,512,35.7,0.53,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,0,prose/high,29,12,86.5,512,25.7,0.24,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,8192,code/high,8111,12,545.3,512,27.9,0.365,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,8192,sql/high,528,7607,438.8,512,30.9,0.446,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-34-42,a-daslab-iq3s,,8311455,131072,decode,8192,prose/high,477,7619,461.8,512,22.3,0.232,,,4.42,15891,10001,2321,1090,2477,sweep-draft: greedy n-max 3 (default)
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,0,code/high,68,0,149.7,512,25.4,0.426,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,0,sql/high,68,12,233,512,29.7,0.575,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,0,prose/high,29,12,88.4,512,22,0.314,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,8192,code/high,8111,12,547.5,512,28.5,0.585,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,8192,sql/high,528,7607,456.7,512,30,0.626,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-37-06,a-daslab-iq3s,--spec-draft-sampling probabilistic,8311455,131072,decode,8192,prose/high,477,7619,479.4,512,22.2,0.344,,,4.42,15891,10001,2321,1090,2477,sweep-draft: prob n-max 3
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,0,code/high,68,0,145.4,512,28.6,0.592,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,0,sql/high,68,12,230.1,512,30.3,0.658,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,0,prose/high,29,12,88.8,512,23,0.356,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,8192,code/high,8111,12,563.7,512,30.3,0.73,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,8192,sql/high,528,7607,453.4,512,30.3,0.718,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-39-40,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,8311455,131072,decode,8192,prose/high,477,7619,481.7,512,24.6,0.474,,,4.41,15887,10001,2318,1090,2477,sweep-draft: prob n-max 2
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,0,code/high,68,0,145.9,512,26.9,0.461,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,0,sql/high,68,12,230.3,512,26.4,0.45,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,0,prose/high,29,12,88.2,512,19.1,0.221,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,8192,code/high,8111,12,564.6,512,26.5,0.491,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,8192,sql/high,528,7607,451,512,26.1,0.482,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-42-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 4,8311455,131072,decode,8192,prose/high,477,7619,480.5,512,18.8,0.244,,,4.43,15894,10001,2325,1090,2477,sweep-draft: prob n-max 4
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,0,code/high,68,0,149.7,512,23.4,0.329,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,0,sql/high,68,12,230.6,512,27.8,0.453,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,0,prose/high,29,12,88.6,512,17.1,0.167,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,8192,code/high,8111,12,546.6,512,22.5,0.332,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,8192,sql/high,528,7607,443.4,512,25.9,0.434,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-44-53,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 6,8311455,131072,decode,8192,prose/high,477,7619,459.7,512,16.1,0.168,,,4.44,15902,10001,2332,1090,2477,sweep-draft: prob n-max 6
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,0,code/high,68,0,167.8,512,37.4,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,0,sql/high,68,12,234.4,512,37.2,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,0,prose/high,29,12,89.2,512,37.2,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,8192,code/high,8111,12,551,512,35.8,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,8192,sql/high,528,7607,446,512,35.9,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)
+2026-12-08T11-48-24,a-nodraft,,8311455,131072,decode,8192,prose/high,477,7619,485.1,512,35.9,,,,3.8,14109,10001,2310,1084,712,sweep-draft: no drafter (no -md)

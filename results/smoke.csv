@@ -1,0 +1,7 @@
+date,config,args,commit,suite,effort,tasks,correct,chartqa,bird,aider,total_s,median_s,turns,prompt_tok,cached_tok,gen_tok,gen_tps,draft_acc,timeouts,vision,mem_gb,footprint_peak_gb,mtl_used_mib,model_mib,context_mib,compute_mib,other_mib,splits,note
+2026-12-08T11-50-23,a-nodraft,,7858cbf,smoke,high,1,1,,,1/1,169.2,169.2,7,3583,24632,5580,34.8,,0,ok,15.28,4.61,14109,10001,2310,1084,712,2,sweep-draft: no drafter
+2026-12-08T11-53-35,a-daslab-iq3s,,7858cbf,smoke,high,1,1,,,1/1,147.6,147.6,8,2879,27003,4852,34.8,0.584,0,ok,16.92,5.89,15891,10001,2321,1090,2477,2,sweep-draft: greedy n-max 3
+2026-12-08T11-56-28,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,7858cbf,smoke,high,1,1,,,1/1,173.3,173.3,7,3486,24074,4074,24.9,0.762,0,ok,16.19,5.15,15887,10001,2318,1090,2477,2,sweep-draft: prob n-max 2
+2026-12-08T11-59-47,a-nodraft,,7858cbf,smoke,high,1,1,,,1/1,98.9,98.9,9,3606,27687,3274,36.2,,0,ok,15.62,4.95,14109,10001,2310,1084,712,2,sweep-draft: no drafter
+2026-12-08T12-01-49,a-daslab-iq3s,,7858cbf,smoke,high,1,1,,,1/1,234.7,234.7,15,4789,98578,8241,37.4,0.628,0,ok,18.07,7.03,15891,10001,2321,1090,2477,2,sweep-draft: greedy n-max 3
+2026-12-08T12-06-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,7858cbf,smoke,high,1,1,,,1/1,188.7,188.7,5,3638,17249,4206,23.6,0.737,0,ok,15.19,5.05,15887,10001,2318,1090,2477,2,sweep-draft: prob n-max 2
