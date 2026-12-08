@@ -3,7 +3,7 @@
 //           prefill speed and whether the needle is found (proves >100K fits under the memory limit).
 //   decode: code / SQL / prose prompts behind 0, 32K and 96K tokens of shared filler; records decode
 //           speed and draft acceptance (the filler prefix is cached across the three prompts).
-// Usage: node bench/probe.ts --config <name> [--mode fit,decode] [--args "..."] [--depths 0,32768,98304]
+// Usage: node bench/probe.ts --config <name> [--mode fit,decode] [--args "..."] [--depths 0,32768,98304] [--effort high]
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -21,6 +21,7 @@ const { values } = parseArgs({
     depths: { type: 'string', default: '0,32768,98304' },
     port: { type: 'string', default: '8091' },
     note: { type: 'string', default: '' },
+    effort: { type: 'string', default: 'high' }, // decode prompts; the agent workload is mostly reasoning tokens
   },
 });
 if (!values.config) { console.error('need --config <name>'); process.exit(2); }
@@ -93,9 +94,9 @@ try {
       const pre = filler(depth);
       for (const [kind, p] of Object.entries(prompts)) {
         const content = depth ? `${pre}\n\n---\n\nIgnore the text above.\n\n${p}` : p;
-        const r = await chat(content, 512);
+        const r = await chat(content, 512, values.effort);
         row({
-          mode: 'decode', depth, kind, prompt_n: r.t.prompt_n, cached_n: r.t.cache_n, pp_tps: tps(r.t.prompt_n, r.t.prompt_ms),
+          mode: 'decode', depth, kind: `${kind}/${values.effort}`, prompt_n: r.t.prompt_n, cached_n: r.t.cache_n, pp_tps: tps(r.t.prompt_n, r.t.prompt_ms),
           gen_n: r.t.predicted_n, tg_tps: tps(r.t.predicted_n, r.t.predicted_ms),
           draft_acc: r.t.draft_n ? +(r.t.draft_n_accepted / r.t.draft_n).toFixed(3) : '',
         });
