@@ -89,3 +89,26 @@ Setup: DASLab IQ3_S, `llama-bench -fa 1 -ngl 99 -p 512 -n 128`, `-ub 512`. Model
 - **Prompt cache reuse works across agent turns.** Turn 2 onwards prefills only the new tokens, e.g. `prompt 8 (cached 924)`. This relies on round-tripping `reasoning_content`, which `--reasoning-preserve` (on by default) keeps in the template.
 - **Metal memory at 128K ctx, from llama.cpp's exit breakdown: 15.9 GB.** That's 10.0 GB model, 2.3 GB context (q8_0 KV for 8 global visits plus 1K SWA plus ShortConv state), 1.1 GB compute, and 2.5 GB for the drafter and mmproj. The 28 GB limit leaves room for a larger context.
 - **Drafter files.** DASLab's `dspark-Inkling-2-Mini-Q8_0.gguf` loads as-is; the #33091 format issue didn't occur with this file. The fallback drafters weren't needed.
+
+### 2026-12-08: the DSpark drafter barely pays off on this MoE (candidate A, M5 Pro)
+
+Small batches are expensive for the target model, since each extra token routes to different experts and so reads more expert weights. `llama-bench`, q8_0 KV:
+
+| tokens per batch | 1 | 2 | 3 | 4 | 5 | 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| tok/s | 37.4 | 53.6 | 64.1 | 71.0 | 74.2 | 84.6 |
+| cost vs 1 token | 1.0× | 1.4× | 1.75× | 2.1× | 2.5× | 3.5× |
+
+Verifying 3 drafted tokens therefore costs 2.1× a normal decode step, and drafting adds roughly 17–24 ms per step on top. With n-max 3 the drafter only breaks even at about 60% acceptance.
+
+| config | probe decode, effort high (depth 0 / 8K) | smoke gen tok/s (2 runs) | acceptance |
+|---|---:|---:|---:|
+| no drafter | 37.3 / 35.9 | 34.8, 36.2 | n/a |
+| greedy, n-max 3 (default) | 30.9 / 27.0 | 34.8, 37.4 | 0.58–0.63 |
+| greedy-equivalent default, n-max 4 / 6 (probabilistic) | 24.1 / 23.8, 22.8 / 21.5 | n/a | 0.17–0.49 |
+| probabilistic, n-max 2 | 27.3 / 28.4 | 24.9, 23.6 | 0.74–0.76 |
+
+- **Reasoning text (prose) accepts poorly**, at 0.2–0.45 with temperature 1. Code and tool-call JSON accept at 0.6–0.9.
+- **Probabilistic draft sampling accepts more but runs much slower.** The rejection sampling over the 201K vocabulary dominates.
+- **`--spec-type none` does not disable a loaded `-md` drafter.** It kept drafting. Leave out `-md` instead (`configs/a-nodraft.args`).
+- **Smoke TTFA is dominated by how much the model writes.** Across 6 passing runs it ranged 99–235 s for 3.3K–8.2K generated tokens. Single smoke runs therefore can't rank decode speedups under about 30%; use the decode probe for speed knobs.
