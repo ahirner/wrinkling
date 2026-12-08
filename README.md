@@ -105,7 +105,8 @@ Verifying 3 drafted tokens therefore costs 2.1× a normal decode step, and draft
 |---|---:|---:|---:|
 | no drafter | 37.3 / 35.9 | 34.8, 36.2 | n/a |
 | greedy, n-max 3 (default) | 30.9 / 27.0 | 34.8, 37.4 | 0.58–0.63 |
-| greedy-equivalent default, n-max 4 / 6 (probabilistic) | 24.1 / 23.8, 22.8 / 21.5 | n/a | 0.17–0.49 |
+| probabilistic, n-max 4 | 24.1 / 23.8 | n/a | 0.22–0.49 |
+| probabilistic, n-max 6 | 22.8 / 21.5 | n/a | 0.17–0.45 |
 | probabilistic, n-max 2 | 27.3 / 28.4 | 24.9, 23.6 | 0.74–0.76 |
 
 - **Reasoning text (prose) accepts poorly**, at 0.2–0.45 with temperature 1. Code and tool-call JSON accept at 0.6–0.9.
