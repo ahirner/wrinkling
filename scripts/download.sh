@@ -1,35 +1,49 @@
 #!/usr/bin/env bash
-# Download model files into models/<org>__<repo>/ using the project's hf CLI.
+# Downloads model files at pinned revisions into models/<org>__<repo>/ with the project's hf CLI and
+# checks them against scripts/models.sha256.
 # Usage: scripts/download.sh [best|core|fallback-drafters|small]   (default: best, the files configs/best.args needs, ~12.7 GB)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HF=.venv/bin/hf
-dl() { # repo, include patterns...
-  local repo=$1; shift
+DASLAB="ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF f0da1097633dd7c2f5733e4077cff861be122245"
+CAVELING_RCO="caveman-so/caveling-2-mini-GSQ-RCO-GGUF d1621548225e7fd32680500ac15d0c9b153a2658"
+CAVELING="caveman-so/caveling-2-mini-GGUF 8486ba807cf223bd3fd4db19f2507da71d41bb6f"
+UNSLOTH="unsloth/Inkling-2-Mini-GGUF 8078d149286eec7193795413b9e0643da6d11fa1"
+
+files=()
+dl() { # "repo revision", files...
+  local repo rev
+  read -r repo rev <<<"$1"
+  shift
   local dir="models/${repo//\//__}"
-  local args=()
-  for p in "$@"; do args+=(--include "$p"); done
-  echo ">> $repo: $*"
-  "$HF" download "$repo" "${args[@]}" --local-dir "$dir"
+  echo ">> $repo@${rev:0:7}: $*"
+  "$HF" download "$repo" "$@" --revision "$rev" --local-dir "$dir"
+  for f in "$@"; do files+=("$dir/$f"); done
 }
+
 case "${1:-best}" in
   best)
-    dl ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF "mmproj-*BF16.gguf"
-    dl caveman-so/caveling-2-mini-GSQ-RCO-GGUF "*IQ3_S.gguf" "dspark-*Q8_0.gguf"
+    dl "$DASLAB" mmproj-Inkling-2-Mini-BF16.gguf
+    dl "$CAVELING_RCO" Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf dspark-Caveling-2-Mini-Q8_0.gguf
     ;;
   core) # all three bench candidates
-    dl ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF "*IQ3_S.gguf" "mmproj-*BF16.gguf" "dspark-*Q8_0.gguf"
-    dl caveman-so/caveling-2-mini-GSQ-RCO-GGUF "*IQ3_S.gguf" "dspark-*Q8_0.gguf"
-    dl caveman-so/caveling-2-mini-GGUF "*NVFP4.gguf"
+    dl "$DASLAB" Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf mmproj-Inkling-2-Mini-BF16.gguf dspark-Inkling-2-Mini-Q8_0.gguf
+    dl "$CAVELING_RCO" Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf dspark-Caveling-2-Mini-Q8_0.gguf
+    dl "$CAVELING" Caveling-2-Mini-NVFP4.gguf
     ;;
   fallback-drafters)
-    dl ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF "dspark-*BF16.gguf"
-    dl unsloth/Inkling-2-Mini-GGUF "Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file"
-    f=models/unsloth__Inkling-2-Mini-GGUF/Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file
-    [[ -f $f ]] && mv "$f" "${f%_file}"
+    dl "$DASLAB" dspark-Inkling-2-Mini-BF16.gguf
+    dl "$UNSLOTH" dspark-Inkling-2-Mini-Q8_0.gguf
     ;;
   small)
-    dl caveman-so/caveling-2-mini-GSQ-RCO-GGUF "*IQ3_XXS.gguf" "*Q2_K_XL.gguf"
+    dl "$CAVELING_RCO" Caveling-2-Mini-GSQ-RCO-IQ3_XXS.gguf Caveling-2-Mini-GSQ-RCO-Q2_K_XL.gguf
     ;;
   *) echo "unknown set: $1" >&2; exit 1 ;;
 esac
+
+echo ">> sha256"
+for f in "${files[@]}"; do
+  line=$(awk -v f="$f" '$2 == f' scripts/models.sha256)
+  [[ -n $line ]] || { echo "no pinned sha256 for $f" >&2; exit 1; }
+  echo "$line"
+done | shasum -a 256 -c -
