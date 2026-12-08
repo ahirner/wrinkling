@@ -113,3 +113,6 @@ Verifying 3 drafted tokens therefore costs 2.1× a normal decode step, and draft
 - **Probabilistic draft sampling accepts more but runs much slower.** The rejection sampling over the 201K vocabulary dominates.
 - **`--spec-type none` does not disable a loaded `-md` drafter.** It kept drafting. Leave out `-md` instead (`configs/a-nodraft.args`).
 - **Smoke TTFA is dominated by how much the model writes.** Across 6 passing runs it ranged 99–235 s for 3.3K–8.2K generated tokens. Single smoke runs therefore can't rank decode speedups under about 30%; use the decode probe for speed knobs.
+- **`--spec-draft-p-min` > 0 switches DSpark drafting off entirely.** With 0.5, 0.75 or 0.9, and with backend or CPU draft sampling alike, no drafts are made. The drafter still costs about 5–7% (34–35.5 vs 37.3 tok/s), so p-min can't make it adaptive.
+- **CPU draft sampling (`--no-spec-draft-backend-sampling`)** is marginally faster than backend sampling: 32.9 vs 30.9 tok/s at n-max 3. Greedy n-max 2 gives 32.7. Every variant stays below no drafter on reasoning text.
+- **Decision.** Drafting is roughly neutral on code and tool calls and costs 10–17% on reasoning text. The full bench decides, by running the best model with and without the drafter.
