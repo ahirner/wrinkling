@@ -33,7 +33,7 @@ if (which === 'probe') {
     ));
   }
   for (const r of rows.filter((r) => r.mode === 'fit')) {
-    console.log(`fit ${label(r)} ctx ${r.ctx}: filled ${r.depth}, needle ${r.needle}, prefill ${r.pp_tps} tok/s, decode ${r.tg_tps} tok/s, Metal ${r.mtl_used_mib} MiB, process est. ${r.footprint_est_gib} GiB`);
+    console.log(`fit ${label(r)} ctx ${r.ctx}: filled ${r.depth}, needle ${r.needle}, prefill ${r.pp_tps} tok/s, decode ${r.tg_tps} tok/s, ${r.mtl_used_mib ? `Metal ${r.mtl_used_mib} MiB, ` : ''}process est. ${r.footprint_est_gib} GiB`);
   }
 } else {
   const kinds = KINDS.filter((k) => rows.some((r) => r[k]));
