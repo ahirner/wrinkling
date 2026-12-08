@@ -1,0 +1,2 @@
+date,config,args,commit,suite,effort,tasks,correct,chartqa,bird,aider,total_s,median_s,turns,prompt_tok,cached_tok,gen_tok,gen_tps,draft_acc,timeouts,vision,mem_gb,footprint_peak_gb,mtl_used_mib,model_mib,context_mib,compute_mib,other_mib,splits,note
+2026-12-08T12-43-04,b-nodraft,,ec2471d,full,high,36,30,11/12,8/12,11/12,3042.9,57.5,277,113129,1143961,83873,32.8,,2,,25.55,14.68,14314,10201,2310,1084,716,2,finalist

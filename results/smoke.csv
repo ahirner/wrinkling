@@ -5,3 +5,5 @@ date,config,args,commit,suite,effort,tasks,correct,chartqa,bird,aider,total_s,me
 2026-12-08T11-59-47,a-nodraft,,7858cbf,smoke,high,1,1,,,1/1,98.9,98.9,9,3606,27687,3274,36.2,,0,ok,15.62,4.95,14109,10001,2310,1084,712,2,sweep-draft: no drafter
 2026-12-08T12-01-49,a-daslab-iq3s,,7858cbf,smoke,high,1,1,,,1/1,234.7,234.7,15,4789,98578,8241,37.4,0.628,0,ok,18.07,7.03,15891,10001,2321,1090,2477,2,sweep-draft: greedy n-max 3
 2026-12-08T12-06-07,a-daslab-iq3s,--spec-draft-sampling probabilistic --spec-draft-n-max 2,7858cbf,smoke,high,1,1,,,1/1,188.7,188.7,5,3638,17249,4206,23.6,0.737,0,ok,15.19,5.05,15887,10001,2318,1090,2477,2,sweep-draft: prob n-max 2
+2026-12-08T12-38-45,c-nodraft,,ec2471d,smoke,high,1,1,,,1/1,101.2,101.2,9,3603,25717,2771,29.9,,0,ok,21.99,5.1,21015,16907,2310,1084,712,2,model check: C
+2026-12-08T12-40-51,b-nodraft,,ec2471d,smoke,high,1,1,,,1/1,107.8,107.8,9,3763,30914,3488,35.4,,0,ok,15.88,5.12,14309,10201,2310,1084,712,2,model check: B
