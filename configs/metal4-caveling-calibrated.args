@@ -1,0 +1,18 @@
+# metal4-caveling-exact with draft plans from measured costs and acceptance (--tau -2): DSpark chain and
+# n-gram drafts compete by expected tokens per ms, so deep contexts no longer verify 8-row n-gram batches
+# that are rarely accepted.
+--engine inkling-metal4
+--model models/metal4/caveling/inkling-surg-q4_0-outq4_0.gguf
+--dspark models/metal4/caveling/dspark-surg-q4.gguf
+--mmproj models/unsloth__Inkling-2-Mini-GGUF/mmproj-F16.gguf
+--ctx 131072
+--nvfp4a
+--top-k 8
+--moe-v12-mode 0
+--n-draft 7
+--tau -2
+--tree-thresh 1.5
+--tree-b-k 1
+--dspark-lm-q2 1
+--ngram
+--accept-delta 0.0
