@@ -1,0 +1,19 @@
+{
+  "name": "wrinkling",
+  "private": true,
+  "type": "module",
+  "description": "Optimal Inkling-2-Mini on llama.cpp (Metal) + minimal code-mode agent harness + bench",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "agent": "node harness/agent.ts",
+    "prepare-bench": "node bench/prepare.ts",
+    "smoke": "node bench/run.ts --suite smoke",
+    "full": "node bench/run.ts --suite full",
+    "probe": "node bench/probe.ts"
+  },
+  "dependencies": {
+    "run": "^2.1.14"
+  }
+}
