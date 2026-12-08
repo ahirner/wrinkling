@@ -15,3 +15,5 @@
 --top-p 1.0
 --top-k 0
 --min-p 0
+# log level 4: buffer sizes at load and the Metal memory breakdown at exit (parsed by bench/)
+-lv 4

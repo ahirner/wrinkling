@@ -122,13 +122,13 @@ try {
   await stopServer(server.proc);
   const bufs = await bufferSummary(path.join(runDir, 'server.log'));
   log(`memory: ${JSON.stringify({ ...mem, ...bufs })}`);
-  const keys = ['date', 'config', 'args', 'commit', 'ctx', 'mode', 'depth', 'kind', 'prompt_n', 'cached_n', 'pp_tps', 'gen_n', 'tg_tps', 'draft_acc', 'needle', 'mem_gb', 'footprint_peak_gb', 'model_mib', 'kv_mib', 'compute_mib', 'note'];
+  const keys = ['date', 'config', 'args', 'commit', 'ctx', 'mode', 'depth', 'kind', 'prompt_n', 'cached_n', 'pp_tps', 'gen_n', 'tg_tps', 'draft_acc', 'needle', 'mem_gb', 'footprint_peak_gb', 'mtl_used_mib', 'model_mib', 'context_mib', 'compute_mib', 'other_mib', 'note'];
   const csv = path.join(ROOT, 'results/probe.csv');
   await mkdir(path.dirname(csv), { recursive: true });
   if (!existsSync(csv)) await writeFile(csv, keys.join(',') + '\n');
   const esc = (v: unknown) => (v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   for (const r of rows) {
-    const full: Record<string, unknown> = { ...r, model_mib: Math.round(bufs.modelMiB), kv_mib: Math.round(bufs.kvMiB), compute_mib: Math.round(bufs.computeMiB) };
+    const full: Record<string, unknown> = { ...r, mtl_used_mib: bufs.usedMiB, model_mib: bufs.modelMiB, context_mib: bufs.contextMiB, compute_mib: bufs.computeMiB, other_mib: bufs.otherMiB };
     if (r.mode === 'decode' && mem) full.footprint_peak_gb = +mem.peakGB.toFixed(2);
     await appendFile(csv, keys.map((k) => esc(full[k])).join(',') + '\n');
   }

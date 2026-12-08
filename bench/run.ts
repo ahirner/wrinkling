@@ -167,7 +167,7 @@ try {
     timeouts: rows.filter((r) => r.finish === 'timeout').length,
     vision: vision ? (vision.ok ? 'ok' : 'wrong') : '',
     mem_gb: mem ? +mem.totalGB.toFixed(2) : '', footprint_peak_gb: mem ? +mem.peakGB.toFixed(2) : '',
-    model_mib: bufs ? Math.round(bufs.modelMiB) : '', kv_mib: bufs ? Math.round(bufs.kvMiB) : '', compute_mib: bufs ? Math.round(bufs.computeMiB) : '', splits: bufs?.splits ?? '',
+    mtl_used_mib: bufs?.usedMiB ?? '', model_mib: bufs?.modelMiB ?? '', context_mib: bufs?.contextMiB ?? '', compute_mib: bufs?.computeMiB ?? '', other_mib: bufs?.otherMiB ?? '', splits: bufs?.splits ?? '',
     note: values.note!,
   };
   await writeFile(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');

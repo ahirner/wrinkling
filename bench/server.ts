@@ -42,20 +42,23 @@ export function footprintGB(pid: number) {
   try {
     const out = execFileSync('footprint', ['-p', String(pid), '-f', 'bytes'], { encoding: 'utf8' });
     const peak = Number(/phys_footprint_peak:\s*(\d+)/.exec(out)?.[1] ?? 0);
-    const mapped = Number(/^\s*\d+\s+(\d+)\s+\d+\s+\d+\s+mapped file$/m.exec(out)?.[1] ?? 0);
+    const mapped = Number(/^\s*\d+ B\s+(\d+) B\s+\d+ B\s+\d+\s+mapped file$/m.exec(out)?.[1] ?? 0);
     return { peakGB: peak / 2 ** 30, mappedGB: mapped / 2 ** 30, totalGB: (peak + mapped) / 2 ** 30 };
   } catch { return undefined; }
 }
 
-/** Buffer sizes from the llama.cpp log (MiB): model weights, KV/recurrent state, compute. */
+/**
+ * Metal memory from the breakdown llama-server prints on exit (needs `-lv 4`), in MiB.
+ * model/context/compute are the target model's; `other` (llama.cpp's "unaccounted") holds the drafter
+ * and the mmproj. `used` = device total - free, i.e. everything this process allocated on MTL0.
+ */
 export async function bufferSummary(logFile: string) {
   const log = await readFile(logFile, 'utf8');
-  const sum = (re: RegExp) => [...log.matchAll(re)].reduce((a, m) => a + Number(m[1]), 0);
+  const rows = [...log.matchAll(/- MTL0 \(.*?\)\s*\|\s*(\d+) = (\d+) \+ \((\d+) = (\d+) \+\s*(\d+) \+\s*(\d+)\) \+\s*(-?\d+)/g)];
+  const m = rows.at(-1)?.slice(1).map(Number);
   return {
-    modelMiB: sum(/MTL0(?:_Mapped)? model buffer size =\s*([\d.]+) MiB/g),
-    kvMiB: sum(/MTL0 (?:KV|RS) buffer size =\s*([\d.]+) MiB/g),
-    computeMiB: sum(/sched_reserve:\s+MTL0 compute buffer size =\s*([\d.]+) MiB/g),
-    cpuComputeMiB: sum(/sched_reserve:\s+CPU compute buffer size =\s*([\d.]+) MiB/g),
-    splits: Math.max(0, ...[...log.matchAll(/splits = (\d+)/g)].map((m) => Number(m[1]))),
+    usedMiB: m ? m[0] - m[1] : undefined,
+    modelMiB: m?.[3], contextMiB: m?.[4], computeMiB: m?.[5], otherMiB: m?.[6],
+    splits: Math.max(0, ...[...log.matchAll(/splits = (\d+)/g)].map((x) => Number(x[1]))),
   };
 }
