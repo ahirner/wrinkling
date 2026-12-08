@@ -14,14 +14,21 @@ export const SYSTEM_PROMPT = [
   'When you are done, reply without a tool call and give the final answer in exactly the format the task asks for.',
 ].join(' ');
 
-const toolDescription = (apiDoc: string) =>
-  [
-    'Run JavaScript (ES2023) in a QuickJS sandbox: no Node APIs, no network, no imports.',
-    'Top-level `await` and `return` work. Each call starts a fresh context, so persist state with `fs`.',
-    'You get back the console output and the JSON of the returned value (both truncated if long).',
-    'Host APIs (synchronous):',
-    apiDoc,
-  ].join('\n');
+/** The agent's only tool, as sent in `tools`: a `js` sandbox whose description lists the host APIs. */
+export const jsTools = (apiDoc: string) => [{
+  type: 'function',
+  function: {
+    name: 'js',
+    description: [
+      'Run JavaScript (ES2023) in a QuickJS sandbox: no Node APIs, no network, no imports.',
+      'Top-level `await` and `return` work. Each call starts a fresh context, so persist state with `fs`.',
+      'You get back the console output and the JSON of the returned value (both truncated if long).',
+      'Host APIs (synchronous):',
+      apiDoc,
+    ].join('\n'),
+    parameters: { type: 'object', properties: { code: { type: 'string', description: 'JavaScript function body' } }, required: ['code'] },
+  },
+}];
 
 export interface TurnStat {
   turn: number;
@@ -96,14 +103,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   const resultChars = o.toolResultChars ?? 8000;
   const log = o.log ?? (() => {});
   const sandbox = createSandbox(o.hostFunctions);
-  const tools = [{
-    type: 'function',
-    function: {
-      name: 'js',
-      description: toolDescription(o.apiDoc),
-      parameters: { type: 'object', properties: { code: { type: 'string', description: 'JavaScript function body' } }, required: ['code'] },
-    },
-  }];
+  const tools = jsTools(o.apiDoc);
   const messages: Msg[] = [{ role: 'system', content: o.system ?? SYSTEM_PROMPT }, await userMessage(o.prompt, o.images)];
   const t0 = performance.now();
   const deadline = t0 + timeMs;
@@ -116,7 +116,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   };
   if (o.transcriptPath) {
     await mkdir(path.dirname(o.transcriptPath), { recursive: true });
-    await record({ type: 'start', system: messages[0].content, prompt: o.prompt, images: o.images ?? [], effort: o.effort ?? 'high' });
+    await record({ type: 'start', system: messages[0].content, prompt: o.prompt, images: o.images ?? [], effort: o.effort ?? 'high', tools });
   }
   let answer = '';
   let finish: AgentFinish = 'max_turns';

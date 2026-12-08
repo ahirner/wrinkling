@@ -1,0 +1,18 @@
+# metal4-caveling with exact speculative verification: every verified row routes to its full top-8 experts
+# (--moe-v12-mode 0), so accepted tokens are the target model's own picks. The engine samples at the request's
+# temperature (Gumbel-max keyed by position, lossless under speculative verification).
+--engine inkling-metal4
+--model models/metal4/caveling/inkling-surg-q4_0-outq4_0.gguf
+--dspark models/metal4/caveling/dspark-surg-q4.gguf
+--mmproj models/unsloth__Inkling-2-Mini-GGUF/mmproj-F16.gguf
+--ctx 131072
+--nvfp4a
+--top-k 8
+--moe-v12-mode 0
+--n-draft 7
+--tau -1
+--tree-thresh 1.5
+--tree-b-k 1
+--dspark-lm-q2 1
+--accept-delta 0.0
+--ngram
