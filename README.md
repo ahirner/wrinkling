@@ -116,3 +116,16 @@ Verifying 3 drafted tokens therefore costs 2.1× a normal decode step, and draft
 - **`--spec-draft-p-min` > 0 switches DSpark drafting off entirely.** With 0.5, 0.75 or 0.9, and with backend or CPU draft sampling alike, no drafts are made. The drafter still costs about 5–7% (34–35.5 vs 37.3 tok/s), so p-min can't make it adaptive.
 - **CPU draft sampling (`--no-spec-draft-backend-sampling`)** is marginally faster than backend sampling: 32.9 vs 30.9 tok/s at n-max 3. Greedy n-max 2 gives 32.7. Every variant stays below no drafter on reasoning text.
 - **Decision.** Drafting is roughly neutral on code and tool calls and costs 10–17% on reasoning text. The full bench decides, by running the best model with and without the drafter.
+
+### 2026-12-08: candidates B and C (decode probe, effort high, 128K ctx, q8_0 KV)
+
+| candidate | tok/s @0 / @8K, no drafter | with DSpark n-max 3 | Metal used (no drafter / with drafter) |
+|---|---:|---:|---:|
+| A DASLab IQ3_S | 37.3 / 35.9 | 30.9 / 27.0 | 14.1 / 15.9 GB |
+| B Caveling GSQ-RCO IQ3_S | 36.1 / 34.8 | 30.4 / 30.2 | 14.3 / 16.1 GB |
+| C Caveling NVFP4 | 30.5 / 29.6 | 29.6 / 27.5 | 21.0 / 22.8 GB |
+
+- **A and B decode at the same speed**, which is expected with the same expert quantization. B's attention in Q8_0/BF16 costs only 0.2 GB.
+- **C decodes about 18% slower** because its weights are 18 GB. It would need about 18% fewer generated tokens to match B on time-to-answer.
+- **The drafter's Metal cost is about 1.8 GB**, mostly its context.
+- **Full bench finalists:** B without drafter, A without drafter, B with drafter (to measure the drafter on the real mix), and C without drafter.
