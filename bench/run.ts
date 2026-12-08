@@ -134,13 +134,17 @@ try {
   for (const [i, t] of tasks.entries()) {
     const ws = path.join(runDir, t.id, 'ws');
     await mkdir(ws, { recursive: true });
-    const s = await t.setup(ws);
+    let s: Awaited<ReturnType<BenchTask['setup']>>;
+    try { s = await t.setup(ws); } catch (e: any) { log(`[${i + 1}/${tasks.length}] ${t.id}: setup failed: ${e?.message ?? e}`); continue; }
     log(`[${i + 1}/${tasks.length}] ${t.id} (cap ${t.capMs / 60_000} min)`);
     const r = await runAgent({
       baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: values.effort,
       maxTurns: 25, timeMs: t.capMs, transcriptPath: path.join(runDir, t.id, 'transcript.jsonl'), log: (l) => log(`  ${l}`),
     });
-    const g = r.finish === 'error' ? { correct: false, detail: `agent error: ${r.error}` } : await t.grade(ws, r.answer);
+    // A timeout is a fail (the plan's rule), whatever the workspace holds by then.
+    const g = r.finish === 'error' ? { correct: false, detail: `agent error: ${r.error}` }
+      : r.finish === 'timeout' ? { correct: false, detail: 'timeout' }
+      : await t.grade(ws, r.answer).catch((e) => ({ correct: false, detail: `grader error: ${e?.message ?? e}` }));
     // A timeout counts as the full cap.
     const wallMs = r.finish === 'timeout' ? t.capMs : r.wallMs;
     rows.push({ ...r, wallMs, id: t.id, kind: t.kind, ...g });
