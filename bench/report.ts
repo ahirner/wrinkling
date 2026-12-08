@@ -1,10 +1,11 @@
 // Prints results/*.csv as compact markdown tables.
 //   node bench/report.ts probe [--note substring]     decode probe: mean tok/s and acceptance per config, args and effort, by depth
-//   node bench/report.ts smoke|full [--note substring]
+//   node bench/report.ts smoke|full [--note substring]    runs ranked by total time plus 10 min per task short of the top score
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { readCsv } from './csv.ts';
 import { KINDS } from './suite.ts';
+import { penalizedSeconds } from './summary.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { note: { type: 'string', default: '' } } });
@@ -37,11 +38,15 @@ if (which === 'probe') {
   }
 } else {
   const kinds = KINDS.filter((k) => rows.some((r) => r[k]));
+  const topCorrect = Math.max(...rows.map((r) => Number(r.correct)));
+  const ranked = rows
+    .map((r) => ({ r, rankS: penalizedSeconds(Number(r.total_s), Number(r.correct), topCorrect) }))
+    .sort((a, b) => a.rankS - b.rankS);
   console.log(table(
-    ['date', 'config', 'status', 'pass', ...kinds, 'vision', 'total s', 'median s', 'gen tok', 'tok/s', 'acc', 'Metal MiB', 'note'],
-    ['---', '---', '---', '---:', ...kinds.map(() => '---'), '---', '---:', '---:', '---:', '---:', '---:', '---:', '---'],
-    rows.map((r) => [
-      r.date.slice(0, 16), label(r), r.status, `${r.correct}/${r.tasks}`, ...kinds.map((k) => r[k]), r.vision,
+    ['date', 'config', 'status', 'pass', 'ranked min', ...kinds, 'vision', 'total s', 'median s', 'gen tok', 'tok/s', 'acc', 'Metal MiB', 'note'],
+    ['---', '---', '---', '---:', '---:', ...kinds.map(() => '---'), '---', '---:', '---:', '---:', '---:', '---:', '---:', '---'],
+    ranked.map(({ r, rankS }) => [
+      r.date.slice(0, 16), label(r), r.status, `${r.correct}/${r.tasks}`, fmt(rankS / 60), ...kinds.map((k) => r[k]), r.vision,
       r.total_s, r.median_s, r.gen_tok, r.gen_tps, r.draft_acc, r.mtl_used_mib, r.note,
     ]),
   ));

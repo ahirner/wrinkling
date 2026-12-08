@@ -43,4 +43,11 @@ export function taskColumns(rows: TaskRow[], planned: number): Summary {
   };
 }
 
-export const pickSummary = (s: Summary): Summary => Object.fromEntries(SUMMARY_KEYS.map((k) => [k, s[k] ?? '']));
+/** Ranking charge per task solved fewer than the top run: the longest per-task cap (Aider, 10 min). */
+export const SHORTFALL_PENALTY_S = 600;
+
+/** Total time plus the shortfall penalty; lower ranks better. */
+export const penalizedSeconds = (totalS: number, correct: number, topCorrect: number) =>
+  totalS + SHORTFALL_PENALTY_S * (topCorrect - correct);
+
+export const pickSummary =(s: Summary): Summary => Object.fromEntries(SUMMARY_KEYS.map((k) => [k, s[k] ?? '']));

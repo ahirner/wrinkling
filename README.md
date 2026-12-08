@@ -98,8 +98,7 @@ scripts/validate-patch.sh <patched-bin-dir>
 Target platform: Apple MacBook Pro M5 Pro (48 GB unified memory) running `llama.cpp` on Metal with vision and a speculative drafter. Criteria in priority order:
 
 1. **Hard resource bounds:** >100K usable context and <28 GB Metal memory.
-2. **Time-to-answer:** lowest wall-clock completion time across the benchmark suite.
-3. **Accuracy:** score across 12 ChartQA-human, 12 BIRD mini-dev (SQLite), and 12 Aider-polyglot JS tasks executed through the code-mode harness.
+2. **Ranked time-to-answer:** total wall-clock time across the benchmark suite (12 ChartQA-human, 12 BIRD mini-dev (SQLite), and 12 Aider-polyglot JS tasks executed through the code-mode harness), plus 10 min, the longest per-task cap, for every task solved fewer than the top-scoring configuration. A configuration must save more than 10 min per lost task to outrank a better solver. `node bench/report.ts full` sorts runs by it.
 
 ## Model inventory
 
@@ -119,11 +118,11 @@ All evaluated variants share the `inkling2_loop` architecture: 26.07B parameters
 
 Measured on an Apple M5 Pro (48 GB) using `llama.cpp` b13065 + PR #32808 at 128K context, `q8_0` KV cache, `-ub 512`, `-np 1`, and `reasoning_effort: "high"`. The full suite runs 36 tasks in fixed order with per-task caps of 3 min (ChartQA), 6 min (BIRD), and 10 min (Aider), up to 25 turns per task. Timeouts score 0 and count as the full cap. Each configuration ran once. The runs predate the current harness, whose Aider prompt names `jest.test()` instead of `test()`; re-grading them with the current graders (isolated `jest`, ordered BIRD comparison) changed no verdict.
 
-| Config | Score | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Timeouts | Metal |
-| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **B Caveling IQ3_S + DSpark** (`best`) | **32/36** | 11/12 | 9/12 | 12/12 | **47.3 min** | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 15.7 GiB (`16,095 MiB`) |
-| B Caveling IQ3_S, undrafted | 30/36 | 11/12 | 8/12 | 11/12 | 50.7 min | 55.5 s | 83.9K | 32.8 | — | 2 | 14.0 GiB (`14,314 MiB`) |
-| A DASLab IQ3_S, undrafted | 31/36 | 11/12 | 9/12 | 11/12 | 75.2 min | 82.1 s | 132.6K | 32.3 | — | 2 | 13.8 GiB (`14,113 MiB`) |
+| Config | Score | Ranked | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Timeouts | Metal |
+| --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **B Caveling IQ3_S + DSpark** (`best`) | **32/36** | **47.3 min** | 11/12 | 9/12 | 12/12 | **47.3 min** | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 15.7 GiB (`16,095 MiB`) |
+| B Caveling IQ3_S, undrafted | 30/36 | 70.7 min | 11/12 | 8/12 | 11/12 | 50.7 min | 55.5 s | 83.9K | 32.8 | — | 2 | 14.0 GiB (`14,314 MiB`) |
+| A DASLab IQ3_S, undrafted | 31/36 | 85.2 min | 11/12 | 9/12 | 11/12 | 75.2 min | 82.1 s | 132.6K | 32.3 | — | 2 | 13.8 GiB (`14,113 MiB`) |
 
 - **Caveling cuts time-to-answer by generating less.** Undrafted B generated 37% fewer tokens than undrafted A (83.9K vs 132.6K) at matching decode speed (32.8 vs 32.3 tok/s) and comparable accuracy, cutting total time-to-answer by 1.5× (50.7 vs 75.2 min). The drafted run (`best`) generated 75.6K tokens in 47.3 min (1.6× faster than A).
 - **Candidate C (NVFP4) trails B on throughput and memory headroom.** It passed smoke (101.2 s) and shares B's fine-tune, yet decodes at 15.5% lower throughput (30.5 vs 36.1 tok/s, or 18% longer per token) and consumes 20.5 GiB of Metal undrafted (22.3 GiB with DSpark), so a full run was skipped.
@@ -145,11 +144,11 @@ npm run full -- --config metal4-caveling
 
 Full suite, same tasks and caps as above:
 
-| Config | Score | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Turn-cap loops | Process memory |
-| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `metal4-caveling` | 27/36 | 11/12 | 7/12 | 9/12 | **38.1 min** | 21.6 s | 178.6K | 86.7 | 0.74 | 4 (25.2 min) | 20.1 GiB |
-| `metal4-unsloth` | 25/36 | 11/12 | 6/12 | 8/12 | 58.9 min | 44.1 s | 252.2K | 78.3 | 0.62 | 4 (28.7 min) | 20.1 GiB |
-| `best` (`llama.cpp`) | **32/36** | 11/12 | 9/12 | 12/12 | 47.3 min | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 26.0 GiB (estimate) |
+| Config | Score | Ranked | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Turn-cap loops | Process memory |
+| --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `metal4-caveling` | 27/36 | 88.1 min | 11/12 | 7/12 | 9/12 | **38.1 min** | 21.6 s | 178.6K | 86.7 | 0.74 | 4 (25.2 min) | 20.1 GiB |
+| `metal4-unsloth` | 25/36 | 128.9 min | 11/12 | 6/12 | 8/12 | 58.9 min | 44.1 s | 252.2K | 78.3 | 0.62 | 4 (28.7 min) | 20.1 GiB |
+| `best` (`llama.cpp`) | **32/36** | **47.3 min** | 11/12 | 9/12 | 12/12 | 47.3 min | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 26.0 GiB (estimate) |
 
 Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`) and the 126.6K fit probe:
 
