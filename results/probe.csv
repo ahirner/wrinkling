@@ -117,3 +117,13 @@ date,config,args,commit,ctx,mode,depth,kind,effort,prompt_n,cached_n,pp_tps,gen_
 2026-12-08T12-33-09,c-caveling-nvfp4,,b5816b0,131072,decode,8192,sql,high,528,7607,430.3,512,31.5,0.476,,,4.43,22797,16907,2321,1090,2477,sweep-model: C greedy n-max 3
 2026-12-08T12-33-09,c-caveling-nvfp4,,b5816b0,131072,decode,8192,prose,high,477,7619,451,512,21.5,0.22,,,4.43,22797,16907,2321,1090,2477,sweep-model: C greedy n-max 3
 2026-12-08T15-46-40,best,,4e5c6e9,131072,fit,126608,needle,low,126608,0,275.3,142,15.6,,ok,21.42,11.24,16091,10201,2321,1090,2477,fit: final config
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,0,code,high,68,0,82.6,512,71.4,0.478,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,0,sql,high,80,0,294.5,512,76.2,0.529,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,0,prose,high,41,0,211.4,512,55.5,0.33,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,32768,code,high,32768,0,698.5,512,44.9,0.517,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,32768,sql,high,32780,0,627.3,512,51.5,0.636,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,32768,prose,high,32741,0,574,512,26.2,0.358,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,98304,code,high,98278,0,398.4,512,22.4,0.447,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,98304,sql,high,98290,0,479.4,512,26.5,0.547,,,19.62,,,,,,
+2026-12-08T17-56-25,metal4-unsloth,,757f2f0-dirty,131072,decode,98304,prose,high,98251,0,483.2,512,20.3,0.39,,,19.62,,,,,,
+2026-12-08T18-18-03,metal4-unsloth,,757f2f0-dirty,131072,fit,126606,needle,low,126606,0,428.8,185,9.4,,ok,19.62,19.62,,,,,,

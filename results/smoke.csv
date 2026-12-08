@@ -8,3 +8,5 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-08T12-38-45,c-nodraft,,ec2471d,smoke,high,complete,1,1,,,1/1,0,0,101.2,101.2,9,3603,25717,2771,29.9,,ok,21.99,5.1,21015,16907,2310,1084,712,2,model check: C
 2026-12-08T12-40-51,b-nodraft,,ec2471d,smoke,high,complete,1,1,,,1/1,0,0,107.8,107.8,9,3763,30914,3488,35.4,,ok,15.88,5.12,14309,10201,2310,1084,712,2,model check: B
 2026-12-08T17-12-11,best,,5093bcb-dirty,smoke,high,complete,1,1,,,1/1,0,0,74.5,74.5,11,3776,32344,2996,46.8,0.789,ok,17.36,6.23,16091,10201,2321,1090,2477,2,post-cleanup check
+2026-12-08T17-52-13,metal4-unsloth,,757f2f0-dirty,smoke,high,complete,1,1,,,1/1,0,0,86.9,86.9,13,5994,87017,6380,82.8,0.567,ok,19.95,19.95,,,,,,0,metal4 first smoke
+2026-12-08T17-54-42,metal4-caveling,,757f2f0-dirty,smoke,high,complete,1,1,,,1/1,0,0,66.9,66.9,7,3587,22484,4290,70.8,0.498,ok,19.96,19.96,,,,,,0,metal4 first smoke
