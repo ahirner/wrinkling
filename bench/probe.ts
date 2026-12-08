@@ -4,12 +4,12 @@
 //   decode: code / SQL / prose prompts behind 0, 32K and 96K tokens of shared filler; records decode
 //           speed and draft acceptance (the filler prefix is cached across the three prompts).
 // Usage: node bench/probe.ts --config <name> [--mode fit,decode] [--args="..."] [--depths 0,32768,98304] [--effort high]
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { streamChat } from '../harness/llm.ts';
+import { codeCommit } from './commit.ts';
 import { appendCsv } from './csv.ts';
 import { AIDER_DIR } from './prepare.ts';
 import { bufferSummary, configArgs, memoryColumns, processMemory, startServer, stopServer } from './server.ts';
@@ -59,7 +59,7 @@ async function fillerCorpus() {
   return parts.join('\n\n');
 }
 const corpus = await fillerCorpus();
-const commit = execFileSync('git', ['describe', '--always', '--dirty', '--abbrev=7'], { cwd: ROOT, encoding: 'utf8' }).trim();
+const commit = codeCommit();
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runDir = path.join(ROOT, 'runs', config, `probe-${stamp}`);

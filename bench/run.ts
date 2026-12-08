@@ -3,11 +3,11 @@
 //   node bench/run.ts --config <name> --suite smoke|full [--args="-ctk f16 -ctv f16"] [--port 8090] [--only chartqa,bird,aider] [--tasks id,...]
 //   node bench/run.ts --url http://127.0.0.1:8080 [--label name] --suite smoke     (already running server; no memory columns)
 // Env: LLAMA_SERVER (binary, default llama-server on PATH), PYTHON (for --engine inkling-metal4 configs)
-import { execFileSync } from 'node:child_process';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { runAgent } from '../harness/agent.ts';
+import { codeCommit } from './commit.ts';
 import { appendCsv } from './csv.ts';
 import { bufferSummary, memoryColumns, processMemory, startServer, stopServer, type ManagedServer } from './server.ts';
 import { KINDS, SUITES, gradeRun, loadSuite, visionPreflightTask, type BenchTask, type Kind, type Suite, type TaskRow } from './suite.ts';
@@ -113,9 +113,8 @@ try {
   const mem = server ? processMemory(server.proc.pid!) : undefined;
   if (server) await stopServer(server.proc);
   const bufs = server ? await bufferSummary(serverLog) : undefined;
-  const commit = (() => { try { return execFileSync('git', ['describe', '--always', '--dirty', '--abbrev=7'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { return ''; } })();
   const summary = pickSummary({
-    date: stamp, config, args: target.kind === 'managed' ? target.args : '', commit, suite, effort: values.effort!,
+    date: stamp, config, args: target.kind === 'managed' ? target.args : '', commit: codeCommit(), suite, effort: values.effort!,
     ...taskColumns(rows, tasks.length), vision, ...(server ? { ...memoryColumns(mem, bufs), splits: bufs?.splits } : {}), note: values.note!,
   });
   await writeFile(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
