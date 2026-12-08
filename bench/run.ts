@@ -141,7 +141,7 @@ try {
       baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: values.effort,
       maxTurns: 25, timeMs: t.capMs, transcriptPath: path.join(runDir, t.id, 'transcript.jsonl'), log: (l) => log(`  ${l}`),
     });
-    // A timeout is a fail (the plan's rule), whatever the workspace holds by then.
+    // A timeout counts as a failure regardless of workspace state.
     const g = r.finish === 'error' ? { correct: false, detail: `agent error: ${r.error}` }
       : r.finish === 'timeout' ? { correct: false, detail: 'timeout' }
       : await t.grade(ws, r.answer).catch((e) => ({ correct: false, detail: `grader error: ${e?.message ?? e}` }));

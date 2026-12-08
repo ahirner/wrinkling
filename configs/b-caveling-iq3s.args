@@ -1,4 +1,4 @@
-# Candidate B: Caveling GSQ-RCO IQ3_S (attention in Q8_0/BF16) + mmproj BF16 + DSpark Q8_0 drafter (starting point for sweeps)
+# Candidate B: Caveling-2-Mini GSQ-RCO IQ3_S (Q8_0/BF16 attention), mmproj BF16, DSpark Q8_0 drafter (128K ctx, q8_0 KV)
 -m models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf
 --mmproj models/ISTA-DASLab__Inkling-2-Mini-GSQ-RCO-GGUF/mmproj-Inkling-2-Mini-BF16.gguf
 -md models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/dspark-Caveling-2-Mini-Q8_0.gguf

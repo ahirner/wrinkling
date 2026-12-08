@@ -1,4 +1,4 @@
-# Candidate C: Caveling NVFP4 (native NVFP4 experts, BF16 attention) + mmproj BF16 + DSpark Q8_0 drafter (starting point for sweeps)
+# Candidate C: Caveling-2-Mini NVFP4 (native NVFP4 experts, BF16 attention), mmproj BF16, DSpark Q8_0 drafter (128K ctx, q8_0 KV)
 -m models/caveman-so__caveling-2-mini-GGUF/Caveling-2-Mini-NVFP4.gguf
 --mmproj models/ISTA-DASLab__Inkling-2-Mini-GSQ-RCO-GGUF/mmproj-Inkling-2-Mini-BF16.gguf
 -md models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/dspark-Caveling-2-Mini-Q8_0.gguf

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validates a patched llama.cpp build (Metal FA with indexed bias, PR #32808) against the stock baseline:
 # backend op tests, KL divergence vs the stock logits (batched and single-token paths), op placement, speed.
-# Needs runs/baseline/kld-base-c{8192,2048}.bin from the stock build (see README, Phase 2 learnings).
+# Needs runs/baseline/kld-base-c{8192,2048}.bin from the stock build (see README "Metal flash-attention patch").
 # Usage: scripts/validate-patch.sh <patched-bin-dir> [out-dir]
 set -uo pipefail
 cd "$(dirname "$0")/.."
