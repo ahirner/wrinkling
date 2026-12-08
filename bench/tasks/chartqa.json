@@ -1,0 +1,130 @@
+{
+  "source": {
+    "dataset": "HuggingFaceM4/ChartQA",
+    "revision": "b605b6e08b57faf4359aeb2fe6a3ca595f99b6c5",
+    "split": "test",
+    "humanRows": 1250
+  },
+  "tasks": [
+    {
+      "id": "chartqa-23",
+      "row": 23,
+      "question": "What's the ratio of the lowest value of green bars and blue bars?",
+      "answers": [
+        "1.216666667"
+      ],
+      "image": "chartqa/23.png",
+      "imageSha256": "0d3b6c32febc8223534dcc8aea2d4ada36af22a29deb28b2f7748ea27d094de9"
+    },
+    {
+      "id": "chartqa-308",
+      "row": 308,
+      "question": "How many colors are used in the bar?",
+      "answers": [
+        "11"
+      ],
+      "image": "chartqa/308.png",
+      "imageSha256": "8cca3af2efa26e44982397837695e927127e92de2de74d102916a696aade96ec"
+    },
+    {
+      "id": "chartqa-602",
+      "row": 602,
+      "question": "When the number of women teachers in Brazil was the lowest?",
+      "answers": [
+        "2016"
+      ],
+      "image": "chartqa/602.png",
+      "imageSha256": "240300a13844ab1fe42488be1071cb7048c5ba0ccc080879cab7d3b062d6298a"
+    },
+    {
+      "id": "chartqa-1129",
+      "row": 1129,
+      "question": "How many bars have value below 40?",
+      "answers": [
+        "3"
+      ],
+      "image": "chartqa/1129.png",
+      "imageSha256": "2793e6019f5e1ffaa8bd6b9f1aa680e890ee6eb777713a48a435bb5057231a61"
+    },
+    {
+      "id": "chartqa-529",
+      "row": 529,
+      "question": "What is the difference in the value of both the bars?",
+      "answers": [
+        "0.5"
+      ],
+      "image": "chartqa/529.png",
+      "imageSha256": "ccedd391a7f53f1f1f7f8fb831df93022923a60f55d1c72e60fe180885ed1f91"
+    },
+    {
+      "id": "chartqa-584",
+      "row": 584,
+      "question": "What does the blue line refer to?",
+      "answers": [
+        "United States"
+      ],
+      "image": "chartqa/584.png",
+      "imageSha256": "0b9869fc5f4e86b73d151df05e38f3bf8550aa8e9d14b32a0a56b7002b7cb05c"
+    },
+    {
+      "id": "chartqa-756",
+      "row": 756,
+      "question": "What is the export value of ayurvedic and herbal products from India in the FY 2019 (in million U.S. dollars)?",
+      "answers": [
+        "446.13"
+      ],
+      "image": "chartqa/756.png",
+      "imageSha256": "37ce227fa7672dc911c93a357f84fef13e9ca77b674f1a469723d5967aa5d9f0"
+    },
+    {
+      "id": "chartqa-726",
+      "row": 726,
+      "question": "What's the number of the highest point?",
+      "answers": [
+        "83.29"
+      ],
+      "image": "chartqa/726.png",
+      "imageSha256": "f64a480b209ffac333e04f2d0381b1be6e83bc74ba5c74d339021ca4d053da4e"
+    },
+    {
+      "id": "chartqa-994",
+      "row": 994,
+      "question": "What is the smallest percentage value recorded in the chart?",
+      "answers": [
+        "5"
+      ],
+      "image": "chartqa/994.png",
+      "imageSha256": "c99c483392fc7a93ec9427db41cfaaa55b179990f919aeddca0712df11ae2baa"
+    },
+    {
+      "id": "chartqa-249",
+      "row": 249,
+      "question": "What is the sum value of Somalia and Togo?",
+      "answers": [
+        "38"
+      ],
+      "image": "chartqa/249.png",
+      "imageSha256": "66027fc4ecee0c4c78fee2ffeea5dda0a8aebd9f1802fcb0f4e6daf179dce37b"
+    },
+    {
+      "id": "chartqa-547",
+      "row": 547,
+      "question": "What is the difference in value between Jamaica and Zimbabwe?",
+      "answers": [
+        "33.8"
+      ],
+      "image": "chartqa/547.png",
+      "imageSha256": "171861ba6270329a5614d206cacbdfc89bd6ea1fab2f836b312ae8b23a539285"
+    },
+    {
+      "id": "chartqa-319",
+      "row": 319,
+      "question": "What is the difference in value between Tajikistan and Algeria?",
+      "answers": [
+        "0.08"
+      ],
+      "image": "chartqa/319.png",
+      "imageSha256": "ae065a635f80fe241a15221ae1801626682b9ba5b020959377658ce9bebde33a"
+    }
+  ]
+}

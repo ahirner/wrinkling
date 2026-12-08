@@ -1,0 +1,165 @@
+{
+  "source": {
+    "repo": "Aider-AI/polyglot-benchmark",
+    "commit": "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f"
+  },
+  "exercises": 49,
+  "smoke": {
+    "id": "list-ops",
+    "solution": [
+      "list-ops.js"
+    ],
+    "test": [
+      "list-ops.spec.js"
+    ],
+    "example": [
+      ".meta/proof.ci.js"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "grade-school",
+      "solution": [
+        "grade-school.js"
+      ],
+      "test": [
+        "grade-school.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "transpose",
+      "solution": [
+        "transpose.js"
+      ],
+      "test": [
+        "transpose.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "simple-linked-list",
+      "solution": [
+        "simple-linked-list.js"
+      ],
+      "test": [
+        "simple-linked-list.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "grep",
+      "solution": [
+        "grep.js"
+      ],
+      "test": [
+        "grep.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "complex-numbers",
+      "solution": [
+        "complex-numbers.js"
+      ],
+      "test": [
+        "complex-numbers.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "phone-number",
+      "solution": [
+        "phone-number.js"
+      ],
+      "test": [
+        "phone-number.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "poker",
+      "solution": [
+        "poker.js"
+      ],
+      "test": [
+        "poker.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "word-search",
+      "solution": [
+        "word-search.js"
+      ],
+      "test": [
+        "word-search.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "forth",
+      "solution": [
+        "forth.js"
+      ],
+      "test": [
+        "forth.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "triangle",
+      "solution": [
+        "triangle.js"
+      ],
+      "test": [
+        "triangle.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "twelve-days",
+      "solution": [
+        "twelve-days.js"
+      ],
+      "test": [
+        "twelve-days.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    },
+    {
+      "id": "queen-attack",
+      "solution": [
+        "queen-attack.js"
+      ],
+      "test": [
+        "queen-attack.spec.js"
+      ],
+      "example": [
+        ".meta/proof.ci.js"
+      ]
+    }
+  ]
+}

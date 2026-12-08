@@ -1,0 +1,120 @@
+{
+  "source": {
+    "dataset": "birdsql/bird_mini_dev",
+    "split": "mini_dev_sqlite",
+    "dbRepo": "egtimer/bird-minidev-databases",
+    "dbRevision": "10464f6b00d2e46d742d3318509bf9330a44a6b9",
+    "dbSha256": "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f",
+    "rows": 500
+  },
+  "tasks": [
+    {
+      "id": "bird-52",
+      "questionId": 52,
+      "db": "card_games",
+      "question": "What rules text is printed on Benalish Knight? Return the distinct text as one line.",
+      "evidence": "",
+      "sql": "SELECT DISTINCT REPLACE(text, CHAR(10), ' ') FROM cards WHERE name = 'Benalish Knight' AND text IS NOT NULL",
+      "difficulty": "simple"
+    },
+    {
+      "id": "bird-126",
+      "questionId": 126,
+      "db": "codebase_community",
+      "question": "Among comments attached to existing posts with exactly one comment record in the data, how many have a score of zero?",
+      "evidence": "",
+      "sql": "SELECT COUNT(*) FROM comments AS c JOIN posts AS p ON p.Id = c.PostId WHERE c.Score = 0 AND c.PostId IN (SELECT x.PostId FROM comments AS x GROUP BY x.PostId HAVING COUNT(*) = 1)",
+      "difficulty": "simple"
+    },
+    {
+      "id": "bird-4",
+      "questionId": 4,
+      "db": "california_schools",
+      "question": "What are the mailing street address and name of the school with the seventh-highest recorded average mathematics score?",
+      "evidence": "",
+      "sql": "SELECT sc.MailStreet, sc.School FROM satscores AS sat JOIN schools AS sc ON sc.CDSCode = sat.cds WHERE sat.rtype = 'S' AND sat.AvgScrMath IS NOT NULL ORDER BY sat.AvgScrMath DESC, sat.cds LIMIT 1 OFFSET 6",
+      "difficulty": "simple"
+    },
+    {
+      "id": "bird-195",
+      "questionId": 195,
+      "db": "financial",
+      "question": "In which district did the female client born on 1976-01-29 open her account?",
+      "evidence": "",
+      "sql": "SELECT DISTINCT d.A2 FROM client AS c JOIN disp AS x ON x.client_id = c.client_id JOIN account AS a ON a.account_id = x.account_id JOIN district AS d ON d.district_id = a.district_id WHERE c.gender = 'F' AND c.birth_date = '1976-01-29' ORDER BY d.A2",
+      "difficulty": "simple"
+    },
+    {
+      "id": "bird-61",
+      "questionId": 61,
+      "db": "card_games",
+      "question": "Which play format has the most banned card-printing records? Give that format and the distinct names of its banned cards.",
+      "evidence": "",
+      "sql": "SELECT format, name FROM ( SELECT l.format, c.name, MIN(c.uuid) AS sort_uuid FROM legalities AS l JOIN cards AS c ON c.uuid = l.uuid WHERE l.status = 'Banned' AND l.format = ( SELECT format FROM legalities WHERE status = 'Banned' GROUP BY format ORDER BY COUNT(*) DESC, format LIMIT 1 ) GROUP BY l.format, c.name ) AS banned_names ORDER BY sort_uuid",
+      "difficulty": "moderate"
+    },
+    {
+      "id": "bird-124",
+      "questionId": 124,
+      "db": "codebase_community",
+      "question": "Give the text and author's display name for the latest ten comments on the post titled 'Analysing wind data with R', newest comment first.",
+      "evidence": "",
+      "sql": "SELECT c.Text, u.DisplayName FROM comments AS c JOIN posts AS p ON c.PostId = p.Id LEFT JOIN users AS u ON c.UserId = u.Id WHERE p.Title = 'Analysing wind data with R' ORDER BY c.CreationDate DESC, c.Id DESC LIMIT 10",
+      "difficulty": "moderate"
+    },
+    {
+      "id": "bird-0",
+      "questionId": 0,
+      "db": "california_schools",
+      "question": "Among schools with a school-level SAT excellence rate above 0.3, what is the highest ages-5-17 free-meal eligibility rate?",
+      "evidence": "SAT excellence rate is the share of test takers scoring at least 1500.",
+      "sql": "SELECT MAX(1.0 * f.`Free Meal Count (Ages 5-17)` / f.`Enrollment (Ages 5-17)`) FROM frpm AS f JOIN satscores AS s ON s.cds = f.CDSCode WHERE s.rtype = 'S' AND s.NumTstTakr > 0 AND f.`Enrollment (Ages 5-17)` > 0 AND 1.0 * s.NumGE1500 / s.NumTstTakr > 0.3",
+      "difficulty": "moderate"
+    },
+    {
+      "id": "bird-474",
+      "questionId": 474,
+      "db": "toxicology",
+      "question": "What are the bonds that have phosphorus and nitrogen as their atom elements?",
+      "evidence": "",
+      "sql": "SELECT T2.bond_id FROM atom AS T1 INNER JOIN connected AS T2 ON T1.atom_id = T2.atom_id WHERE T2.bond_id IN (SELECT T3.bond_id FROM connected AS T3 INNER JOIN atom AS T4 ON T3.atom_id = T4.atom_id WHERE T4.element = 'p') AND T1.element = 'n'",
+      "difficulty": "moderate"
+    },
+    {
+      "id": "bird-194",
+      "questionId": 194,
+      "db": "financial",
+      "question": "Among female clients living in the district with the lowest average salary, give the account IDs of the oldest client and the difference between the highest and lowest district-average salaries.",
+      "evidence": "",
+      "sql": "WITH oldest AS (SELECT c.client_id FROM client AS c JOIN district AS d ON d.district_id = c.district_id WHERE c.gender = 'F' AND d.A11 = (SELECT MIN(A11) FROM district) ORDER BY c.birth_date, c.client_id LIMIT 1) SELECT DISTINCT a.account_id, (SELECT MAX(A11) - MIN(A11) FROM district) FROM oldest AS o JOIN disp AS x ON x.client_id = o.client_id JOIN account AS a ON a.account_id = x.account_id ORDER BY a.account_id",
+      "difficulty": "challenging"
+    },
+    {
+      "id": "bird-329",
+      "questionId": 329,
+      "db": "student_club",
+      "question": "I'm preparing the year-end audit of club spending. For each item Sacha Harrison bought with club money, I need the item name and how many times she bought it. Can you give me that list?",
+      "evidence": "By \"item\" I mean an individual thing named in a record of what money was spent for.",
+      "sql": "WITH RECURSIVE split(rest, item) AS (SELECT expense_description || ',', '' FROM expense WHERE link_to_member = (SELECT member_id FROM member WHERE first_name = 'Sacha' AND last_name = 'Harrison') UNION ALL SELECT substr(rest, instr(rest, ',') + 1), trim(substr(rest, 1, instr(rest, ',') - 1)) FROM split WHERE rest <> '') SELECT item, COUNT(*) AS times FROM split WHERE item <> '' GROUP BY item ORDER BY item",
+      "difficulty": "challenging"
+    },
+    {
+      "id": "bird-188",
+      "questionId": 188,
+      "db": "european_football_2",
+      "question": "As of 1 January 2015, how many players preferred their left foot and had an attacking work rate below high (i.e. low or medium)? I just need the count of those players.",
+      "evidence": "Attacking work rate is a rating on the scale low, medium, high; below high means low or medium. The player's preferred foot and work rate are the ones that held on 1 January 2015.",
+      "sql": "SELECT COUNT(DISTINCT pa.player_api_id) AS player_count FROM Player_Attributes AS pa JOIN (SELECT player_api_id, MAX(date) AS latest FROM Player_Attributes WHERE date <= '2015-01-01 00:00:00' GROUP BY player_api_id) AS t ON pa.player_api_id = t.player_api_id AND pa.date = t.latest WHERE pa.preferred_foot = 'left' AND pa.attacking_work_rate IN ('low', 'medium')",
+      "difficulty": "challenging"
+    },
+    {
+      "id": "bird-257",
+      "questionId": 257,
+      "db": "formula_1",
+      "question": "I'm writing a recap of the 2017 Italian Grand Prix and want to credit the country of the quickest driver in the second qualifying session. Can you give me the nationality of the driver who set the fastest Q2 lap time in qualifying for the 2017 edition of the Italian Grand Prix? If two or more drivers tied for the fastest Q2 lap time, give me the nationality of each of them. I just need that nationality (or nationalities, in case of a tie), and nothing else.",
+      "evidence": "Q2: the second of the knockout qualifying sessions of a Grand Prix weekend.",
+      "sql": "SELECT T2.nationality FROM qualifying AS T1 INNER JOIN races AS T3 ON T3.raceId = T1.raceId INNER JOIN drivers AS T2 ON T2.driverId = T1.driverId WHERE T3.name = 'Italian Grand Prix' AND T3.year = 2017 AND T1.q2 IS NOT NULL AND T1.q2 <> '' AND T1.q2 = (SELECT MIN(q2) FROM qualifying WHERE raceId = T1.raceId AND q2 IS NOT NULL AND q2 <> '')",
+      "difficulty": "challenging"
+    }
+  ]
+}
