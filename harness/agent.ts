@@ -1,9 +1,10 @@
 // Minimal code-mode agent for llama-server's OpenAI-compatible API.
 // The model gets exactly one tool, `js`, which runs JavaScript in a QuickJS sandbox
-// with task-specific synchronous host functions (fs, test, sql, ...).
+// with task-specific synchronous host functions (fs, jest, db, ...).
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { InterruptedStream, streamChat } from './llm.ts';
 import { createSandbox, FS_DOC, fsHost, type HostFns } from './sandbox.ts';
 
 export const SYSTEM_PROMPT = [
@@ -36,15 +37,20 @@ export interface TurnStat {
   reasoningChars: number;
   contentChars: number;
   toolCalls: number;
+  /** Set when the turn's stream was cut off: no server timings, only the number of streamed deltas. */
+  interrupted?: { deltas: number };
 }
+
+export type AgentFinish = 'answer' | 'length' | 'max_turns' | 'timeout' | 'error';
 
 export interface AgentResult {
   answer: string;
-  finish: 'answer' | 'length' | 'max_turns' | 'timeout' | 'error';
+  finish: AgentFinish;
   error?: string;
   turns: number;
   wallMs: number;
-  totals: { promptN: number; cacheN: number; predictedN: number; predictedMs: number; promptMs: number; draftN: number; draftAccepted: number; toolCalls: number };
+  /** Token counts cover completed turns; `interruptedDeltas` counts streamed deltas of a cut-off turn. */
+  totals: { promptN: number; cacheN: number; predictedN: number; predictedMs: number; promptMs: number; draftN: number; draftAccepted: number; toolCalls: number; interruptedDeltas: number };
   perTurn: TurnStat[];
 }
 
@@ -81,48 +87,7 @@ async function userMessage(prompt: string, images: string[] = []): Promise<Msg> 
   return { role: 'user', content: parts };
 }
 
-/** One streamed chat completion; accumulates content, reasoning, tool calls and llama.cpp timings. */
-async function complete(baseUrl: string, body: Msg, signal: AbortSignal) {
-  const res = await fetch(`${baseUrl}/v1/chat/completions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...body, stream: true }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-  let content = '', reasoning = '', finishReason: string | undefined, timings: any;
-  const calls: { id?: string; name: string; args: string }[] = [];
-  const dec = new TextDecoder();
-  let buf = '';
-  for await (const chunk of res.body as any as AsyncIterable<Uint8Array>) {
-    buf += dec.decode(chunk, { stream: true });
-    let i: number;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trim();
-      if (data === '[DONE]') continue;
-      const ev = JSON.parse(data);
-      if (ev.error) throw new Error(`server error: ${JSON.stringify(ev.error)}`);
-      if (ev.timings) timings = ev.timings;
-      const ch = ev.choices?.[0];
-      if (!ch) continue;
-      const d = ch.delta ?? {};
-      if (d.content) content += d.content;
-      if (d.reasoning_content) reasoning += d.reasoning_content;
-      for (const tc of d.tool_calls ?? []) {
-        const k = tc.index ?? calls.length;
-        calls[k] ??= { name: '', args: '' };
-        if (tc.id) calls[k].id = tc.id;
-        if (tc.function?.name) calls[k].name += tc.function.name;
-        if (tc.function?.arguments) calls[k].args += tc.function.arguments;
-      }
-      if (ch.finish_reason) finishReason = ch.finish_reason;
-    }
-  }
-  return { content, reasoning, calls: calls.filter(Boolean), finishReason, timings };
-}
+class DeadlineExceeded extends Error {}
 
 export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   const baseUrl = o.baseUrl ?? 'http://127.0.0.1:8080';
@@ -141,8 +106,10 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   }];
   const messages: Msg[] = [{ role: 'system', content: o.system ?? SYSTEM_PROMPT }, await userMessage(o.prompt, o.images)];
   const t0 = performance.now();
+  const deadline = t0 + timeMs;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeMs);
+  const checkDeadline = () => { if (ctrl.signal.aborted || performance.now() >= deadline) throw new DeadlineExceeded(); };
   const perTurn: TurnStat[] = [];
   const record = async (ev: Msg) => {
     if (o.transcriptPath) await appendFile(o.transcriptPath, JSON.stringify({ t: Math.round(performance.now() - t0), ...ev }) + '\n');
@@ -152,20 +119,30 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
     await record({ type: 'start', system: messages[0].content, prompt: o.prompt, images: o.images ?? [], effort: o.effort ?? 'high' });
   }
   let answer = '';
-  let finish: AgentResult['finish'] = 'max_turns';
+  let finish: AgentFinish = 'max_turns';
   let error: string | undefined;
   try {
     for (let turn = 1; turn <= maxTurns; turn++) {
       const ts = performance.now();
-      const r = await complete(baseUrl, {
-        messages,
-        tools,
-        tool_choice: 'auto', // "required" loops forever on Inkling 2 (llama.cpp #33667)
-        reasoning_effort: o.effort ?? 'high',
-        temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0,
-        max_tokens: o.maxTokensPerTurn ?? 32768,
-        stream_options: { include_usage: true },
-      }, ctrl.signal);
+      let r;
+      try {
+        r = await streamChat(baseUrl, {
+          messages,
+          tools,
+          tool_choice: 'auto', // "required" loops forever on Inkling 2 (llama.cpp #33667)
+          reasoning_effort: o.effort ?? 'high',
+          temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0,
+          max_tokens: o.maxTokensPerTurn ?? 32768,
+        }, ctrl.signal);
+      } catch (e) {
+        if (e instanceof InterruptedStream) {
+          const p = e.partial;
+          perTurn.push({ turn, ms: Math.round(performance.now() - ts), reasoningChars: p.reasoning.length, contentChars: p.content.length, toolCalls: 0, interrupted: { deltas: p.deltas } });
+          await record({ type: 'interrupted', turn, reason: e.message, reasoning: p.reasoning, content: p.content });
+          if (e.aborted) throw new DeadlineExceeded();
+        }
+        throw e;
+      }
       const tm = r.timings ?? {};
       const stat: TurnStat = {
         turn, ms: Math.round(performance.now() - ts),
@@ -192,6 +169,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
         break;
       }
       for (const c of assistant.tool_calls) {
+        checkDeadline();
         let out: string;
         if (c.function.name !== 'js') {
           out = `error: unknown tool "${c.function.name}"; the only tool is js`;
@@ -202,7 +180,8 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
             out = 'error: arguments must be JSON {"code": "<javascript>"}';
           } else {
             log(`  js> ${code.split('\n').find((l) => l.trim())?.slice(0, 100) ?? ''}${code.includes('\n') ? ' …' : ''}`);
-            const res = await sandbox.run(code);
+            const res = await sandbox.run(code, { signal: ctrl.signal, timeoutMs: deadline - performance.now() });
+            checkDeadline();
             const parts = [];
             if (res.logs.length) parts.push(res.logs.join('\n'));
             if (res.ok) parts.push(`return: ${res.value === undefined ? 'undefined' : JSON.stringify(res.value, null, 1)}`);
@@ -216,7 +195,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
       }
     }
   } catch (e: any) {
-    if (ctrl.signal.aborted) finish = 'timeout';
+    if (e instanceof DeadlineExceeded || ctrl.signal.aborted) finish = 'timeout';
     else { finish = 'error'; error = e?.message ?? String(e); }
   } finally {
     clearTimeout(timer);
@@ -227,6 +206,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
     totals: {
       promptN: sum('promptN'), cacheN: sum('cacheN'), predictedN: sum('predictedN'), predictedMs: Math.round(sum('predictedMs')),
       promptMs: Math.round(sum('promptMs')), draftN: sum('draftN'), draftAccepted: sum('draftAccepted'), toolCalls: sum('toolCalls'),
+      interruptedDeltas: perTurn.reduce((a, s) => a + (s.interrupted?.deltas ?? 0), 0),
     },
     perTurn,
   };

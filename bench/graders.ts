@@ -1,20 +1,13 @@
 // Task workspaces, host functions and graders for the three bench sources.
+// Model-written code (jest) and SQL run OS-isolated (see isolate.ts).
 // Self-check against known-good answers: node bench/graders.ts
-import { execFile } from 'node:child_process';
 import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { HostFn } from '../harness/sandbox.ts';
+import { runIsolated } from './isolate.ts';
 import { AIDER_DIR, BIRD_DB_DIR, DATA, TASKS, type AiderTask, type BirdTask, type ChartTask } from './prepare.ts';
 
 const SQL_EXEC = path.join(import.meta.dirname, 'sql-exec.ts');
-
-function run(cmd: string, args: string[], opts: { cwd?: string; input?: string; timeoutMs: number }) {
-  return new Promise<{ code: number | null; out: string; timedOut: boolean }>((resolve) => {
-    const child = execFile(cmd, args, { cwd: opts.cwd, timeout: opts.timeoutMs, maxBuffer: 256 << 20, killSignal: 'SIGKILL' }, (err: any, stdout, stderr) => {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : null) : 0, out: stdout + stderr, timedOut: !!err?.killed });
-    });
-    if (opts.input !== undefined) child.stdin!.end(opts.input);
-  });
-}
 
 // ---------------------------------------------------------------- answers
 /** The text after the last `Answer:` marker (ChartQA asks for a final `Answer: …` line). */
@@ -64,16 +57,21 @@ async function restoreSpecs(t: AiderTask, ws: string) {
   for (const f of t.test) await writeFile(path.join(ws, f), enableAllTests(await readFile(path.join(practiceDir(t.id), f), 'utf8')));
 }
 
-export async function runJest(ws: string, timeoutMs = 90_000) {
-  const r = await run(process.execPath, [path.join(AIDER_DIR, 'node_modules/jest/bin/jest.js'), '--rootDir', ws, '--ci', '--colors=false', '--watchman=false'], { cwd: ws, timeoutMs });
-  const summary = /Tests:\s+(.*)/.exec(r.out)?.[1]?.trim() ?? (r.timedOut ? 'timed out' : 'no summary');
-  return { pass: r.code === 0, summary, out: r.out };
+/** Runs the workspace's specs with model-written code confined to the workspace (no network, no reference solutions). */
+export async function runJest(ws: string, o: { timeoutMs?: number; signal?: AbortSignal } = {}) {
+  const jest = path.join(AIDER_DIR, 'node_modules/jest/bin/jest.js');
+  const r = await runIsolated(process.execPath, [jest, '--rootDir', ws, '--ci', '--colors=false', '--watchman=false', '--runInBand', '--no-cache'], {
+    cwd: ws, writable: [ws], hidden: [path.join(AIDER_DIR, 'practice')], timeoutMs: o.timeoutMs ?? 90_000, signal: o.signal,
+  });
+  // jest reports on stderr; console output of the code under test goes to stdout.
+  const summary = r.ended !== 'exited' ? r.ended : /Tests:\s+(.*)/.exec(r.stderr)?.[1]?.trim() ?? 'no summary';
+  return { pass: r.ended === 'exited' && r.code === 0, summary, out: r.stderr + r.stdout };
 }
 
-/** Host `test()` for the agent: runs the (pristine) specs and reports the summary plus the failing details. */
-export const aiderTestHost = (t: AiderTask, ws: string) => async () => {
+/** Host `jest.test()` for the agent: runs the (pristine) specs and reports the summary plus the failing details. */
+export const aiderTestHost = (t: AiderTask, ws: string): HostFn => async ({ signal }) => {
   await restoreSpecs(t, ws);
-  const r = await runJest(ws);
+  const r = await runJest(ws, { signal });
   if (r.pass) return `PASS (${r.summary})`;
   const body = r.out.replace(/\n\s*at .*(?=\n)/g, '').replace(/\n{3,}/g, '\n\n');
   return `FAIL (${r.summary})\n${body.length > 6000 ? body.slice(0, 6000) + '\n…' : body}`;
@@ -88,11 +86,19 @@ export async function gradeAider(t: AiderTask, ws: string) {
 // ---------------------------------------------------------------- BIRD (SQLite)
 export const birdDb = (t: BirdTask) => path.join(BIRD_DB_DIR, `${t.db}.sqlite`);
 
-export async function sqlExec(db: string, query: string, maxRows = 50, timeoutMs = 30_000): Promise<{ columns?: string[]; rows?: unknown[][]; truncated?: boolean; error?: string }> {
-  const r = await run(process.execPath, [SQL_EXEC, db, String(maxRows)], { input: String(query), timeoutMs });
-  if (r.timedOut) return { error: `query timed out after ${timeoutMs / 1000} s` };
-  try { return JSON.parse(r.out); } catch { return { error: r.out.slice(0, 2000) }; }
+export type SqlResult = { columns: string[]; rows: unknown[][]; truncated: boolean } | { error: string };
+
+/** Runs one query against a read-only database in an isolated worker process. */
+export async function sqlExec(db: string, query: string, o: { maxRows?: number; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<SqlResult> {
+  const timeoutMs = o.timeoutMs ?? 30_000;
+  const r = await runIsolated(process.execPath, [SQL_EXEC, db, String(o.maxRows ?? 50)], { input: query, timeoutMs, signal: o.signal });
+  if (r.ended === 'timeout') return { error: `query timed out after ${timeoutMs / 1000} s` };
+  if (r.ended === 'aborted') return { error: 'query aborted' };
+  try { return JSON.parse(r.stdout); } catch { return { error: (r.stderr || r.stdout).slice(0, 2000) || `sql worker exited with ${r.code}` }; }
 }
+
+/** Host `db.sql(query)` for the agent, on one task's database. */
+export const birdSqlHost = (t: BirdTask): HostFn => ({ signal }, query) => sqlExec(birdDb(t), String(query), { signal });
 
 /** The last ```sql fenced block (or, failing that, the last fenced block) in the final answer. */
 export function extractSql(text: string): string | undefined {
@@ -101,19 +107,32 @@ export function extractSql(text: string): string | undefined {
   return sql?.[2].trim() || undefined;
 }
 
-/** BIRD execution accuracy: the predicted and gold result rows are equal as sets. */
+/**
+ * BIRD execution accuracy: result rows equal as sets, or as sequences when the question asks for an order.
+ * Returns both comparisons so the detail can tell a wrong order from wrong rows.
+ */
+export function compareRows(pred: unknown[][], gold: unknown[][]) {
+  const key = (rows: unknown[][]) => rows.map((r) => JSON.stringify(r));
+  const p = key(pred), g = key(gold);
+  const ps = new Set(p), gs = new Set(g);
+  return {
+    sameSet: ps.size === gs.size && [...gs].every((r) => ps.has(r)),
+    sameSequence: p.length === g.length && p.every((r, i) => r === g[i]),
+  };
+}
+
 export async function gradeBird(t: BirdTask, answer: string) {
   const pred = extractSql(answer);
   if (!pred) return { correct: false, detail: 'no sql block' };
   // Sequential: two concurrent readers on the same file can hit "database is locked".
-  const g = await sqlExec(birdDb(t), t.sql, 1e6, 60_000);
-  const p = await sqlExec(birdDb(t), pred, 1e6, 60_000);
-  if (g.error) throw new Error(`gold SQL failed for ${t.id}: ${g.error}`);
-  if (p.error) return { correct: false, detail: `pred error: ${p.error.slice(0, 200)}` };
-  const set = (rows: unknown[][]) => new Set(rows.map((r) => JSON.stringify(r)));
-  const ps = set(p.rows!), gs = set(g.rows!);
-  const correct = ps.size === gs.size && [...gs].every((r) => ps.has(r));
-  return { correct, detail: `${p.rows!.length} rows vs gold ${g.rows!.length}` };
+  const g = await sqlExec(birdDb(t), t.sql, { maxRows: 1e6, timeoutMs: 60_000 });
+  const p = await sqlExec(birdDb(t), pred, { maxRows: 1e6, timeoutMs: 60_000 });
+  if ('error' in g) throw new Error(`gold SQL failed for ${t.id}: ${g.error}`);
+  if ('error' in p) return { correct: false, detail: `pred error: ${p.error.slice(0, 200)}` };
+  const m = compareRows(p.rows, g.rows);
+  const correct = t.ordered ? m.sameSequence : m.sameSet;
+  const order = t.ordered && m.sameSet && !m.sameSequence ? ', same rows in the wrong order' : '';
+  return { correct, detail: `${p.rows.length} rows vs gold ${g.rows.length}${order}` };
 }
 
 // ---------------------------------------------------------------- self-check
@@ -140,7 +159,7 @@ if (import.meta.main) {
   for (const t of (bird?.tasks ?? []) as BirdTask[]) {
     const gold = await gradeBird(t, '```sql\n' + t.sql + '\n```');
     const wrong = await gradeBird(t, '```sql\nSELECT 1 WHERE 0\n```');
-    ok(gold.correct && !wrong.correct, `bird ${t.id} (${t.db}, ${t.difficulty}): ${gold.detail}`);
+    ok(gold.correct && !wrong.correct, `bird ${t.id} (${t.db}, ${t.difficulty}${t.ordered ? ', ordered' : ''}): ${gold.detail}`);
   }
   await rm(path.join(DATA, 'selfcheck'), { recursive: true, force: true });
 }

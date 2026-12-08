@@ -4,14 +4,16 @@
   "type": "module",
   "description": "Optimal Inkling-2-Mini on llama.cpp (Metal) + minimal code-mode agent harness + bench",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "agent": "node harness/agent.ts",
     "prepare-bench": "node bench/prepare.ts",
     "smoke": "node bench/run.ts --suite smoke",
     "full": "node bench/run.ts --suite full",
-    "probe": "node bench/probe.ts"
+    "probe": "node bench/probe.ts",
+    "summarize": "node bench/summarize.ts",
+    "test": "node --test 'harness/*.test.ts' 'bench/*.test.ts'"
   },
   "dependencies": {
     "run": "^2.1.14"

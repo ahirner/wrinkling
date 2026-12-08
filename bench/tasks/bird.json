@@ -60,7 +60,8 @@
       "question": "Give the text and author's display name for the latest ten comments on the post titled 'Analysing wind data with R', newest comment first.",
       "evidence": "",
       "sql": "SELECT c.Text, u.DisplayName FROM comments AS c JOIN posts AS p ON c.PostId = p.Id LEFT JOIN users AS u ON c.UserId = u.Id WHERE p.Title = 'Analysing wind data with R' ORDER BY c.CreationDate DESC, c.Id DESC LIMIT 10",
-      "difficulty": "moderate"
+      "difficulty": "moderate",
+      "ordered": true
     },
     {
       "id": "bird-0",

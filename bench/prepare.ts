@@ -119,8 +119,11 @@ async function prepareAider(reselect: boolean) {
 }
 
 // ---------------------------------------------------------------- BIRD mini-dev (SQLite)
-export interface BirdTask { id: string; questionId: number; db: string; question: string; evidence: string; sql: string; difficulty: string }
+/** `ordered`: the question asks for a row order, so results are compared as sequences rather than sets. */
+export interface BirdTask { id: string; questionId: number; db: string; question: string; evidence: string; sql: string; difficulty: string; ordered?: true }
 export const BIRD_DB_DIR = path.join(DATA, 'bird/db');
+// Selected questions whose wording asks for a row order (e.g. "newest comment first").
+const BIRD_ORDERED = new Set([124]);
 
 async function prepareBird(reselect: boolean) {
   const dir = path.join(DATA, 'bird');
@@ -143,7 +146,10 @@ async function prepareBird(reselect: boolean) {
     rows.push(...d.rows.map((r: any) => r.row));
     if (rows.length >= d.num_rows_total) break;
   }
-  const toTask = (r: any): BirdTask => ({ id: `bird-${r.question_id}`, questionId: r.question_id, db: r.db_id, question: r.question, evidence: r.evidence, sql: r.SQL, difficulty: r.difficulty });
+  const toTask = (r: any): BirdTask => ({
+    id: `bird-${r.question_id}`, questionId: r.question_id, db: r.db_id, question: r.question, evidence: r.evidence, sql: r.SQL, difficulty: r.difficulty,
+    ...(BIRD_ORDERED.has(r.question_id) ? { ordered: true as const } : {}),
+  });
   const old = reselect ? undefined : await readManifest<{ tasks: BirdTask[] }>('bird.json');
   let tasks: BirdTask[];
   if (old) {
