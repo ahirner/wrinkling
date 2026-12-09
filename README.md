@@ -92,7 +92,7 @@ scripts/validate-patch.sh <patched-bin-dir>
 | `scripts/validate-patch.sh` | Validates a PR #32808 build against stock logits, backend op tests, graph placement, and `llama-bench` |
 | `patches/` | PR #32808 rebased onto b13065, as built and validated here |
 | `configs/` | Server flag files: `best.args` (selected) plus candidate definitions and `metal4-*.args` |
-| `engines/inkling-metal4` | Submodule: [inkling-metal4](https://github.com/taharafiq/inkling-metal4) fused Metal 4 engine with an OpenAI-compatible server, plus local commits (mainline GGUF layout, `/tokenize`, SSE keepalives, current llama.cpp recipe fixes, temperature sampling with coupled drafts, measured-cost draft planning, split-K drafter attention, teacher-forced replay scoring) |
+| `engines/inkling-metal4` | Submodule: [ahirner/inkling-metal4](https://github.com/ahirner/inkling-metal4), a fork of [taharafiq/inkling-metal4](https://github.com/taharafiq/inkling-metal4) (fused Metal 4 engine with an OpenAI-compatible server) with these commits (mainline GGUF layout, `/tokenize`, SSE keepalives, current llama.cpp recipe fixes, temperature sampling with coupled drafts, measured-cost draft planning, split-K drafter attention, teacher-forced replay scoring) |
 | `harness/` | Code-mode agent loop (`agent.ts`), streaming client (`llm.ts`), and QuickJS sandbox with workspace-confined host APIs (`sandbox.ts`) |
 | `bench/` | Dataset preparation and task manifests (`prepare.ts`, `tasks/`), task definitions (`suite.ts`), graders and OS isolation (`graders.ts`, `isolate.ts`), runner, probes, summaries, and CSV reporter |
 | `results/` | Committed CSV summaries (`full.csv`, `smoke.csv`, `probe.csv`) |
