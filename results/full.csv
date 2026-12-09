@@ -8,3 +8,4 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-08T22-51-01,metal4-caveling-ngram,,d4b9014-dirty,full,high,complete,36,31,11/12,8/12,12/12,0,0,1614.3,26.7,265,106613,893807,67549,51,0.504,,19.17,19.17,,,,,,0,"exact verification, T=1, n-gram drafts tau -2"
 2026-12-08T23-43-25,metal4-caveling-calibrated,,480fa60-dirty,full,high,complete,36,30,11/12,7/12,12/12,0,0,1723.1,26.3,286,114637,1162483,85542,62.3,0.698,,20.1,20.1,,,,,,0,"exact verification, T=1, tau -2 DSpark+ngram"
 2026-12-09T00-35-57,metal4-caveling-calibrated,,559d625-dirty,full,high,complete,36,31,11/12,9/12,11/12,0,1,1937.8,25,259,96842,1076674,95503,58.7,0.707,,20.1,20.1,,,,,,0,split-K drafter attention
+2026-12-09T01-32-21,metal4-caveling-calibrated,,a4f633c,full,high,complete,36,31,11/12,8/12,12/12,0,0,1268,21.6,241,89580,723798,64101,61.9,0.68,,20.09,20.09,,,,,,0,repeat
