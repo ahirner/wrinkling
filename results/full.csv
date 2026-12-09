@@ -6,3 +6,4 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-08T19-25-09,metal4-caveling,,f921748,full,high,complete,36,27,11/12,7/12,9/12,0,0,2285.5,21.6,243,84191,557711,178646,86.7,0.735,,20.1,20.1,,,,,,0,
 2026-12-08T21-38-52,metal4-caveling-exact,,0ecc9ab-dirty,full,high,complete,36,32,11/12,9/12,12/12,0,0,1836.5,23.8,273,100352,965515,81779,51.1,0.485,,20.1,20.1,,,,,,0,"exact verification, T=1 sampling"
 2026-12-08T22-51-01,metal4-caveling-ngram,,d4b9014-dirty,full,high,complete,36,31,11/12,8/12,12/12,0,0,1614.3,26.7,265,106613,893807,67549,51,0.504,,19.17,19.17,,,,,,0,"exact verification, T=1, n-gram drafts tau -2"
+2026-12-08T23-43-25,metal4-caveling-calibrated,,480fa60-dirty,full,high,complete,36,30,11/12,7/12,12/12,0,0,1723.1,26.3,286,114637,1162483,85542,62.3,0.698,,20.1,20.1,,,,,,0,"exact verification, T=1, tau -2 DSpark+ngram"
