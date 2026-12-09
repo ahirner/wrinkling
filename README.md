@@ -63,11 +63,14 @@ npm run full -- --config best       # 36 tasks: 12 ChartQA-human, 12 BIRD mini-d
 npm run probe -- --config best      # decode throughput at 0/32K/96K + full-context needle fit probe at ctx-4K
 node bench/report.ts full           # renders results/<suite>.csv (full, smoke, or probe) as markdown
 node bench/summarize.ts --suite full --regrade   # rebuilds results/full.csv from its run dirs, re-grading each task
+scripts/build-llama-score.sh        # once, for replay: builds build/llama-score against the llama.cpp on PATH
+node bench/replay.ts --run runs/best/full-<date> --ref <model.gguf> --llama <name>=<model.gguf> --metal4 <name>=<config>
 ```
 
 - **Servers:** the runner (`smoke` and `full`) starts its own server (`llama-server`, or the inkling-metal4 server for `--engine inkling-metal4` configs) on port `8090` (`--port` to change), `probe` on `8091`. Both refuse a port that is already in use. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact). To bench an already running server instead, pass `--url http://127.0.0.1:8080 --label <name>`; such runs have no memory columns.
 - **Outputs:** per-task transcripts and workspaces go to `runs/<config>/<suite>-<date>/`, one summary row to `results/<suite>.csv`. A run is `incomplete` when a task failed to set up, the harness or grader failed, or the server exited early; failed tasks stay in the denominator.
 - **Grading:** model-written code under `jest` and model-written SQL run under `sandbox-exec` with no network, writes only in the task workspace, and the Aider reference solutions unreadable. BIRD results compare as row sets, or as sequences for questions that ask for an order (`"ordered": true` in `bench/tasks/bird.json`).
+- **Replay:** `bench/replay.ts` re-scores the tokens a recorded run sampled, teacher-forced, under other weights (`llama.cpp`) or engine configs (inkling-metal4, shaped like speculative verification), and reports per task how often each greedy prediction matches the reference model's, plus the log-likelihood loss for `llama.cpp` scorers. About 2 min per task and scorer instead of a 40-min suite run, it separates weight, engine and decoding effects (see [Root causes](#root-causes-of-the-metal4-gap)). Image tasks are skipped.
 - **New bench sources** need a manifest (`bench/prepare.ts`), a grader (`bench/graders.ts`), and a task factory plus an entry in `KINDS` (`bench/suite.ts`).
 
 To validate a patched `llama.cpp` build against stock logits, backend op tests, graph placement, and `llama-bench` speed (exits non-zero on a failed step or a mean KLD above 0.01):
@@ -84,11 +87,12 @@ scripts/validate-patch.sh <patched-bin-dir>
 | `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf`, pinned by revision and `scripts/models.sha256` |
 | `scripts/serve.sh` | Launches the server of `configs/<name>.args` (`llama-server` unless the config names `--engine inkling-metal4`) |
 | `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` loop controllers, then the engine's `quantize_models.sh` |
+| `bench/replay.ts`, `scripts/replay-tokens.py`, `tools/llama-score.cpp` | Teacher-forced replay of recorded runs: chat rendering and tokenization (the engine's template and tokenizer, identical to `llama.cpp`'s for text), `llama.cpp` scorer (`scripts/build-llama-score.sh`) |
 | `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
 | `scripts/validate-patch.sh` | Validates a PR #32808 build against stock logits, backend op tests, graph placement, and `llama-bench` |
 | `patches/` | PR #32808 rebased onto b13065, as built and validated here |
 | `configs/` | Server flag files: `best.args` (selected) plus candidate definitions and `metal4-*.args` |
-| `engines/inkling-metal4` | Submodule: [inkling-metal4](https://github.com/taharafiq/inkling-metal4) fused Metal 4 engine with an OpenAI-compatible server, plus local commits (mainline GGUF layout, `/tokenize`, SSE keepalives, current llama.cpp recipe fixes) |
+| `engines/inkling-metal4` | Submodule: [inkling-metal4](https://github.com/taharafiq/inkling-metal4) fused Metal 4 engine with an OpenAI-compatible server, plus local commits (mainline GGUF layout, `/tokenize`, SSE keepalives, current llama.cpp recipe fixes, temperature sampling with coupled drafts, measured-cost draft planning, split-K drafter attention, teacher-forced replay scoring) |
 | `harness/` | Code-mode agent loop (`agent.ts`), streaming client (`llm.ts`), and QuickJS sandbox with workspace-confined host APIs (`sandbox.ts`) |
 | `bench/` | Dataset preparation and task manifests (`prepare.ts`, `tasks/`), task definitions (`suite.ts`), graders and OS isolation (`graders.ts`, `isolate.ts`), runner, probes, summaries, and CSV reporter |
 | `results/` | Committed CSV summaries (`full.csv`, `smoke.csv`, `probe.csv`) |
@@ -139,18 +143,24 @@ scripts/download.sh core && scripts/download.sh metal4
 (cd engines/inkling-metal4 && make)   # Apple clang + Metal 4 SDK; in a nix shell: env -u SDKROOT -u NIX_CFLAGS_COMPILE -u NIX_LDFLAGS DEVELOPER_DIR=/Library/Developer/CommandLineTools make CXX=/usr/bin/clang++
 scripts/metal4-weights.sh models/metal4/unsloth models/unsloth__Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q8_K_XL.gguf
 scripts/metal4-weights.sh models/metal4/caveling models/caveman-so__caveling-2-mini-GGUF/Caveling-2-Mini-NVFP4.gguf
-npm run full -- --config metal4-caveling
+npm run full -- --config metal4-caveling-calibrated
 ```
 
 Full suite, same tasks and caps as above:
 
 | Config | Score | Ranked | ChartQA | BIRD | Aider | Total time | Median/task | Generated | Gen tok/s | Draft acc | Turn-cap loops | Process memory |
 | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `metal4-caveling` | 27/36 | 88.1 min | 11/12 | 7/12 | 9/12 | **38.1 min** | 21.6 s | 178.6K | 86.7 | 0.74 | 4 (25.2 min) | 20.1 GiB |
+| `metal4-caveling-exact` | **32/36** | **30.6 min** | 11/12 | 9/12 | 12/12 | 30.6 min | 23.8 s | 81.8K | 51.1 | 0.49 | 0 | – |
+| `metal4-caveling-ngram` | 31/36 | 36.9 min | 11/12 | 8/12 | 12/12 | **26.9 min** | 26.7 s | 67.5K | 51.0 | 0.50 | 0 | – |
+| `metal4-caveling-calibrated` (split-K drafter attention) | 31/36 | 42.3 min | 11/12 | 9/12 | 11/12 | 32.3 min | 25.0 s | 95.5K | 58.7 | 0.71 | 0 | – |
+| `best` (`llama.cpp`) | **32/36** | 47.3 min | 11/12 | 9/12 | 12/12 | 47.3 min | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 26.0 GiB (estimate) |
+| `metal4-caveling-calibrated` | 30/36 | 48.7 min | 11/12 | 7/12 | 12/12 | 28.7 min | 26.3 s | 85.5K | **62.3** | 0.70 | 0 | – |
+| `metal4-caveling` | 27/36 | 88.1 min | 11/12 | 7/12 | 9/12 | 38.1 min | 21.6 s | 178.6K | 86.7 | 0.74 | 4 (25.2 min) | 20.1 GiB |
 | `metal4-unsloth` | 25/36 | 128.9 min | 11/12 | 6/12 | 8/12 | 58.9 min | 44.1 s | 252.2K | 78.3 | 0.62 | 4 (28.7 min) | 20.1 GiB |
-| `best` (`llama.cpp`) | **32/36** | **47.3 min** | 11/12 | 9/12 | 12/12 | 47.3 min | 47.9 s | 75.6K | 31.6 | 0.59 | 0 | 26.0 GiB (estimate) |
 
-Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`) and the 126.6K fit probe:
+`metal4-caveling` and `metal4-unsloth` decode greedily with lossy verification; the other metal4 configs sample at the requested temperature with exact verification (see [Root causes](#root-causes-of-the-metal4-gap)) and differ only in draft planning, so their outputs follow the same distribution. Gen tok/s of the greedy runs counts their loops, which drafts accept easily.
+
+Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`; greedy, before the fixes below) and the 126.6K fit probe:
 
 | Config | @0 | @32K | @96K | Fit prefill | Fit decode | Needle |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -158,12 +168,42 @@ Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`) and the 1
 | `metal4-unsloth` | 67.7 | 40.9 | 23.1 | 428.8 tok/s (4.9 min) | 9.4 | found |
 | `best` | 27.5 | 23.9 | 18.9 | 275.3 tok/s (7.7 min) | 15.6 | found |
 
-- **Greedy decoding costs more than the speed gains.** The engine always takes the argmax and ignores `temperature`/`top_p`, while Inkling recommends temperature 1.0. In each run 4 tasks fell into a reasoning loop that repeats a check until the 32K-token turn cap (e.g. "Now, let me also double check the … test … Done above. ✓"), and all 4 failed. On Caveling those loops took 25.2 of 38.1 min and 76% of the generated tokens; the other 32 tasks finished in 12.9 min. `best` solved all 5 tasks that looped in either run.
+- **Greedy decoding costs more than the speed gains.** The engine took the argmax and ignored `temperature`/`top_p` (until the fixes below), while Inkling recommends temperature 1.0. In each run 4 tasks fell into a reasoning loop that repeats a check until the 32K-token turn cap (e.g. "Now, let me also double check the … test … Done above. ✓"), and all 4 failed. On Caveling those loops took 25.2 of 38.1 min and 76% of the generated tokens; the other 32 tasks finished in 12.9 min. `best` solved all 5 tasks that looped in either run.
 - **Caveling keeps its shorter reasoning under 4-bit attention.** It generated 29% fewer tokens than Unsloth's weights and halved the median task time (21.6 vs 44.1 s), so `Q4_0` attention did not erase the fine-tune's benefit.
 - **The speedup shrinks with depth.** Against `best`, decode is 2.6× faster at depth 0, 2.0× at 32K and 1.3× at 96K. At 32K and beyond, prefill is about 1.6–1.9× faster.
 - **Memory stays under the limit:** 20.1 GiB (21.6 GB) peak process footprint over the full bench. All of it is Metal buffers: the no-copy weight mappings count as dirty GPU memory, and the KV is `f16` for the whole 128K context.
 - **Prompt cache reuse needs exact extensions.** The engine reuses its KV only when a prompt extends the previous sequence, as each agent turn does (87–92% of prompt tokens cached), so the decode probe's shared filler is prefilled again for every prompt.
-- **`best` stays selected.** `metal4-caveling` has the lowest time-to-answer, but it scores 5 tasks fewer, 4 of them lost to greedy loops, and it cannot use the recommended sampling. Temperature sampling, or a loop guard, in the engine is the open step.
+- **Sampling with exact verification closes the score gap and keeps 1.5 to 1.8× the speed, short of 2×.** The four runs of the sampled metal4 configs solved 32, 31, 31 and 30 tasks (31.0 on average, against `best`'s 32 in its one run) in 26.9 to 32.3 min, against `best`'s 47.3. Three of four rank ahead of `best`. Run-to-run variance dominates the remaining gap: aider-transpose alone took 4.5 to 10 min (11.8K to 31.8K generated tokens, the last hitting its cap) against 4.9 min in `best`'s run, and without it the fourth run took 22.3 min for 35 tasks.
+- **`best` stays selected** until repeated runs of both settle the one-task score difference, which is within the spread of a single run.
+
+### Root causes of the metal4 gap
+
+`metal4-caveling` runs the same fine-tune as `best` but solved 5 tasks fewer. Replaying `best`'s recorded BIRD runs (bird-188, bird-194 and bird-329: 11.6K model-sampled tokens over 3 to 9 turns) against Caveling NVFP4 in `llama.cpp` as the reference separates the causes:
+
+```sh
+node bench/replay.ts --run runs/b-caveling-iq3s/full-2026-12-08T14-49-55 --tasks bird-188,bird-194,bird-329 \
+  --ref models/caveman-so__caveling-2-mini-GGUF/Caveling-2-Mini-NVFP4.gguf \
+  --llama best=models/caveman-so__caveling-2-mini-GSQ-RCO-GGUF/Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf \
+  --llama metal4-weights=models/metal4/caveling/inkling-surg-q4_0-outq4_0.gguf \
+  --metal4 exact=metal4-caveling-exact --metal4 "dk6=metal4-caveling,--moe-draft-k 6" --metal4 dk2=metal4-caveling
+```
+
+| Scorer | Top-1 agreement | Δnll (nats/token) |
+| --- | ---: | ---: |
+| `best` weights (`IQ3_S`) in `llama.cpp` | 97.11% | −0.012 |
+| inkling-metal4 weights in `llama.cpp` | 96.41% | +0.008 |
+| inkling-metal4, exact expert routing (`--moe-v12-mode 0`) | 96.53% | |
+| inkling-metal4, SafeHighK routing with `--moe-draft-k 6` | 95.97% | |
+| inkling-metal4, SafeHighK routing with `--moe-draft-k 4` | 95.22% | |
+| inkling-metal4, SafeHighK routing with `--moe-draft-k 2` (as benched) | 91.98% | |
+
+`best` sampled these tokens, which favors its own likelihood. The engine renders chats and tokenizes like `llama.cpp`, and with exact routing it agrees with `llama.cpp` running its weights, so neither the template nor the engine's arithmetic is at fault. The `Q4_0` recipe costs 0.7 points against `IQ3_S`. The same holds at depth: on `best`'s aider-transpose and aider-forth runs (17.7K sampled tokens, contexts up to about 20K tokens) the agreement is 96.82% for `best`, 96.19% for the metal4 weights in `llama.cpp` and 96.22% for the engine.
+
+- **Lossy verification.** Upstream's `--moe-v12-mode 1 --moe-draft-k 2` gives only the first row of a speculative verification batch its exact top-8 experts. Draft rows get their top 2 plus whatever experts other rows already loaded, and their predictions decide which drafts are accepted. One in 12 greedy predictions changes (91.98% agreement), and agent turns compound the drift. Prefill is exact, which is why ChartQA (median 279 generated tokens over 3 turns) kept its score while BIRD and Aider (1.6K and 2.7K tokens over 8 to 9 turns) lost 5 tasks.
+- **Greedy decoding** looped on 4 tasks (see above).
+- **Fix: `metal4-caveling-exact`**, with exact routing plus temperature sampling in the engine. The LM-head kernels pick the Gumbel-max token: the softcapped logit divided by the temperature, plus noise hashed from a per-request seed, the token's position and the vocabulary index. A position's sample is fixed before verification, so exact-match acceptance stays lossless. The DSpark drafter adds the same noise, so it drafts the target's sample instead of its argmax. The uniforms use 23 bits: with 24, the largest rounds to 1.0 in `float`, and the resulting infinite noise produced junk tokens at about 1%. It scored 32/36, equal to `best`, in 30.6 min.
+- **Draft planning under exact routing (`metal4-caveling-calibrated`).** Each verification row loads its own experts: one row takes about 20 ms, mostly streaming expert weights, and each further row adds 5 to 11 ms, up to about 80 ms for eight. Upstream's fixed cost model, calibrated for greedy SafeHighK decoding, drafts too much under these costs, and n-gram matches bypassed it entirely: at 25K tokens of context, 8-row n-gram batches were accepted 0.3 of the time, slower than no drafting. `--tau -2` plans from measured acceptance per drafter margin and per n-gram match length, and from measured costs of the drafter and of each batch size, and verifies an n-gram proposal only when its expected tokens per ms beat the DSpark steps'. N-gram acceptance is learned from every proposal against the tokens actually emitted, so proposals that lose still update it. Decode at T=1 rose from 80, 62 and 33 tok/s at 0.7K, 9.4K and 25K tokens of context to 83, 72 and 53, and the full runs' generation rate from 51 to 59 and 62 tok/s. N-gram drafts alone (`metal4-caveling-ngram`) gained nothing: a simulation over the recorded Aider runs bounds them at 58 tok/s even with perfect draft lengths, against 47 without drafts.
+- **Drafter attention.** The DSpark drafter's attention gave each head and row one threadgroup that walked the whole context one key at a time, half of the drafter's 9.3 ms per step at 25K tokens. Splitting the keys into chunks, with 8 lanes per key, brings the drafter to 7.2 ms, of which about 4.5 ms do not depend on depth, mostly weight streaming.
 
 The recipe needed adapting to current inputs and `llama.cpp` (local submodule commits, plus `scripts/metal4-weights.sh`). Output sizes still match upstream's 14.94 GB and 271 MB:
 
