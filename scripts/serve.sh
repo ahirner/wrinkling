@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Start the server for configs/<name>.args (one flag or "flag value" per line, # comments ok).
-# `--engine inkling-metal4` in the config runs engines/inkling-metal4's server instead of llama-server.
+# `--engine inkling-metal4` or `--engine vllm-mlx` in the config selects that server.
 # Usage: scripts/serve.sh <name> [extra server args...]
-# Env: LLAMA_SERVER (binary, default: llama-server on PATH), PYTHON (default .venv/bin/python), PORT (default 8080)
+# Env: LLAMA_SERVER, PYTHON (default .venv/bin/python), PORT (default 8080)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name=${1:?usage: serve.sh <config-name> [extra args]}; shift
@@ -20,6 +20,7 @@ done <"$cfg"
 case $engine in
   llama.cpp) cmd=("${LLAMA_SERVER:-llama-server}") ;;
   inkling-metal4) cmd=("${PYTHON:-.venv/bin/python}" engines/inkling-metal4/scripts/metal4_server.py) ;;
+  vllm-mlx) cmd=("${PYTHON:-.venv/bin/python}" scripts/vllm_mlx_caveling.py serve) ;;
   *) echo "unknown engine: $engine" >&2; exit 1 ;;
 esac
 mkdir -p "runs/$name"

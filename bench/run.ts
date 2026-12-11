@@ -1,6 +1,6 @@
 // Bench runner: runs a suite through the code-mode harness against a server, grades each task,
 // and appends a summary row to results/<suite>.csv. Per-task transcripts and workspaces go to runs/.
-//   node bench/run.ts --config <name> --suite smoke|full [--args="-ctk f16 -ctv f16"] [--port 8090] [--only chartqa,bird,aider] [--tasks id,...]
+//   node bench/run.ts --config <name> --suite smoke|full [--args="-ctk f16 -ctv f16"] [--port 8090] [--only chartqa,bird,aider] [--tasks id,...] [--max-tokens-per-turn n]
 //   node bench/run.ts --url http://127.0.0.1:8080 [--label name] --suite smoke     (already running server; no memory columns)
 // Env: LLAMA_SERVER (binary, default llama-server on PATH), PYTHON (for --engine inkling-metal4 configs)
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
@@ -30,6 +30,7 @@ const { values } = parseArgs({
     only: { type: 'string', default: KINDS.join(',') },
     tasks: { type: 'string' },
     effort: { type: 'string', default: 'high' },
+    'max-tokens-per-turn': { type: 'string' },
     note: { type: 'string', default: '' },
   },
 });
@@ -46,6 +47,8 @@ const suite = (SUITES as readonly string[]).includes(values.suite!) ? (values.su
 const kinds = values.only!.split(',') as Kind[];
 const unknownKinds = kinds.filter((k) => !KINDS.includes(k));
 if (unknownKinds.length) usage(`unknown --only kind(s): ${unknownKinds.join(', ')}; known: ${KINDS.join(', ')}`);
+const maxTokensPerTurn = values['max-tokens-per-turn'] === undefined ? undefined : Number(values['max-tokens-per-turn']);
+if (maxTokensPerTurn !== undefined && (!Number.isInteger(maxTokensPerTurn) || maxTokensPerTurn < 1)) usage('--max-tokens-per-turn must be a positive integer');
 
 let tasks = await loadSuite(suite, kinds);
 if (values.tasks) {
@@ -64,6 +67,7 @@ const log = (s: string) => { console.error(s); void appendFile(path.join(runDir,
 
 const serverLog = path.join(runDir, 'server.log');
 let server: ManagedServer | undefined;
+let serverRestarts = 0;
 if (target.kind === 'managed') {
   server = await startServer(target.config, target.port, serverLog, target.args.split(/\s+/).filter(Boolean));
   log(`server up in ${(server.loadMs / 1000).toFixed(1)} s (pid ${server.proc.pid}), log ${path.relative(ROOT, serverLog)}`);
@@ -103,11 +107,19 @@ try {
     log(`[${i + 1}/${tasks.length}] ${t.id} (cap ${t.capMs / 60_000} min)`);
     const r = await runAgent({
       baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: values.effort,
-      maxTurns: 25, timeMs: t.capMs, transcriptPath: path.join(runDir, t.id, 'transcript.jsonl'), log: (l) => log(`  ${l}`),
+      maxTurns: 25, maxTokensPerTurn, timeMs: t.capMs, transcriptPath: path.join(runDir, t.id, 'transcript.jsonl'), log: (l) => log(`  ${l}`),
     });
     const row = await gradeRun(t, ws, r);
     await record(row);
     log(`  => ${row.correct ? 'PASS' : 'FAIL'} ${r.finish} ${(row.wallMs / 1000).toFixed(1)} s, ${r.turns} turns, gen ${r.totals.predictedN} tok; ${row.detail}`);
+    if (r.finish === 'timeout' && target.kind === 'managed' && i + 1 < tasks.length) {
+      await stopServer(server!.proc);
+      serverRestarts++;
+      const restartLog = path.join(runDir, `server-restart-${serverRestarts}.log`);
+      log(`task timed out; restarting managed server, log ${path.relative(ROOT, restartLog)}`);
+      server = await startServer(target.config, target.port, restartLog, target.args.split(/\s+/).filter(Boolean));
+      log(`server restarted in ${(server.loadMs / 1000).toFixed(1)} s (pid ${server.proc.pid})`);
+    }
   }
 } finally {
   const mem = server ? processMemory(server.proc.pid!) : undefined;

@@ -1,4 +1,4 @@
-// Streaming client for llama-server's OpenAI-compatible chat endpoint.
+// Streaming client for an OpenAI-compatible chat endpoint.
 // Streaming also avoids fetch's 300 s headers timeout: llama-server sends headers at once and
 // SSE keepalives during long prefills.
 
@@ -35,7 +35,7 @@ export async function streamChat(baseUrl: string, body: Record<string, unknown>,
     const res = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...body, stream: true }),
+      body: JSON.stringify({ model: process.env.OPENAI_MODEL ?? 'local-model', ...body, stream: true }),
       signal,
     });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 2000)}`);

@@ -25,6 +25,17 @@ npm install           # installs the harness's only dependency: run (QuickJS san
 
 `scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, or `small`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
 
+### Caveling with vllm-mlx
+
+The official Caveling MLX checkpoint is served through `mlx-vlm` (the GGUF files above are for llama.cpp). Install the pinned compatible server stack into the existing Python environment, then launch it with the regular OpenAI-compatible API:
+
+```sh
+uv pip install --python .venv/bin/python 'vllm-mlx==0.6.0' 'mlx-vlm==0.8.4'
+scripts/serve.sh caveling-vllm-mlx
+```
+
+The first launch downloads `caveman-so/caveling-2-mini-MLX-NVFP4` from Hugging Face (about 18.7 GB). This backend uses the official MLX weights and `mlx-vlm`; DSpark drafting and LoopCD are not enabled in this path.
+
 ## Serving
 
 ```sh
