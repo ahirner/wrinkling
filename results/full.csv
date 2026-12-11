@@ -13,3 +13,4 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-09T03-23-17,metal4-caveling-calibrated,,64de4f7-dirty,full,high,complete,36,32,11/12,9/12,12/12,0,0,1616.4,26.2,289,102434,1136202,80585,61.5,0.687,,20.12,20.12,,,,,,0,repeat
 2026-12-09T03-51-00,metal4-caveling-calibrated,,e8a52fb,full,high,complete,36,32,11/12,9/12,12/12,0,0,1786.6,19.2,269,116976,1086650,90795,59.2,0.672,,20.1,20.1,,,,,,0,repeat
 2026-12-09T04-21-43,metal4-caveling-calibrated,,f13391b,full,high,complete,36,28,11/12,6/12,11/12,0,1,1843.3,22,262,112924,1079842,84206,60.4,0.694,,20.12,20.12,,,,,,0,repeat
+2026-12-11T08-11-29,metal4-caveling-q8,,60ffe93,full,high,complete,36,31,11/12,8/12,12/12,0,0,1962,30.9,276,111800,915248,77026,52.7,0.71,,19.75,19.75,,,,,,0,Q8_0 attention and loops
