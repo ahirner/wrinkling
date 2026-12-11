@@ -1,4 +1,4 @@
-// Server lifecycle (llama-server or inkling-metal4) and memory accounting shared by bench/run.ts and bench/probe.ts.
+// Server lifecycle and memory accounting shared by bench/run.ts and bench/probe.ts.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -20,6 +20,10 @@ const ENGINES: Record<string, (args: string[]) => { bin: string; args: string[] 
   'inkling-metal4': (args) => ({
     bin: process.env.PYTHON ?? path.join(ROOT, '.venv/bin/python'),
     args: [path.join(ROOT, 'engines/inkling-metal4/scripts/metal4_server.py'), ...args],
+  }),
+  'vllm-mlx': (args) => ({
+    bin: process.env.PYTHON ?? path.join(ROOT, '.venv/bin/python'),
+    args: [path.join(ROOT, 'scripts/vllm_mlx_caveling.py'), 'serve', ...args],
   }),
 };
 

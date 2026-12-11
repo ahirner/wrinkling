@@ -1,0 +1,12 @@
+# Caveling's official Apple Silicon MLX build through vllm-mlx / mlx-vlm.
+--engine vllm-mlx
+caveman-so/caveling-2-mini-MLX-NVFP4
+--mllm
+--served-model-name local-model
+--host 127.0.0.1
+--max-tokens 32768
+--default-temperature 1.0
+--default-top-p 1.0
+--enable-auto-tool-choice
+--tool-call-parser kimi
+--reasoning-parser inkling
