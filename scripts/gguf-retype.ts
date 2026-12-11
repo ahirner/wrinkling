@@ -1,17 +1,17 @@
-// Rewrites a GGUF with chosen tensors converted to Q4_0 or NVFP4; everything else is copied byte for byte.
+// Rewrites a GGUF with chosen tensors converted to Q4_0, Q8_0 or NVFP4; everything else is copied byte for byte.
 //
 // NVFP4 follows the native Inkling-2 layout (NVIDIA ModelOpt): per 16 values an E4M3 scale, and per expert a
 // global F32 scale amax/(6*448) stored as `<name>.scale` [n_expert]. ggml's own NVFP4 quantizer has no global
-// scale, which leaves every block scale of these weights subnormal. Q4_0 follows ggml's reference rounding.
+// scale, which leaves every block scale of these weights subnormal. Q4_0 and Q8_0 follow ggml's reference rounding.
 // Sources may be F32, F16, BF16 or Q8_0; a tensor already of its target type is copied.
 //
-// Usage: node scripts/gguf-retype.ts <in.gguf> <out.gguf> --to <q4_0|nvfp4>=<regex> [--to ...]
+// Usage: node scripts/gguf-retype.ts <in.gguf> <out.gguf> --to <q4_0|q8_0|nvfp4>=<regex> [--to ...]
 //   The first --to whose regex fully matches a tensor name applies.
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 const T = { F32: 0, F16: 1, Q4_0: 2, Q8_0: 8, BF16: 30, NVFP4: 40 } as const;
-const TARGETS = { q4_0: T.Q4_0, nvfp4: T.NVFP4 } as const;
+const TARGETS = { q4_0: T.Q4_0, q8_0: T.Q8_0, nvfp4: T.NVFP4 } as const;
 // [elements, bytes] per block of each type this script converts from or to
 const BLOCK: Record<number, [number, number]> = { [T.F32]: [1, 4], [T.F16]: [1, 2], [T.BF16]: [1, 2], [T.Q8_0]: [32, 34], [T.Q4_0]: [32, 18], [T.NVFP4]: [64, 36] };
 
@@ -92,6 +92,23 @@ export function quantizeQ4_0(x: Float32Array): Buffer {
   return out;
 }
 
+/** ggml's quantize_row_q8_0_ref. */
+export function quantizeQ8_0(x: Float32Array): Buffer {
+  const out = Buffer.alloc(x.length / 32 * 34);
+  const h = new Float16Array(1), hb = new Uint8Array(h.buffer);
+  for (let b = 0; b < x.length / 32; b++) {
+    let amax = 0;
+    for (let j = 0; j < 32; j++) amax = Math.max(amax, Math.abs(x[32 * b + j]));
+    const d = Math.fround(amax / 127), id = d ? Math.fround(1 / d) : 0;
+    h[0] = d; out[34 * b] = hb[0]; out[34 * b + 1] = hb[1];
+    for (let j = 0; j < 32; j++) {
+      const v = Math.fround(x[32 * b + j] * id);
+      out.writeInt8(Math.sign(v) * Math.round(Math.abs(v)), 34 * b + 2 + j); // roundf: halves away from zero
+    }
+  }
+  return out;
+}
+
 /** Unsigned E4M3 (FN: exponent 15 is finite up to 448), round to nearest even; returns the byte and its value. */
 export function ue4m3(v: number): [number, number] {
   if (!(v > 0)) return [0, 0];
@@ -135,11 +152,11 @@ export const dequantE2M1 = (nibble: number) => (nibble & 8 ? -1 : 1) * E2M1[nibb
 function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: { to: { type: 'string', multiple: true } } });
   const [inPath, outPath] = positionals;
-  if (!inPath || !outPath || !values.to?.length) throw new Error('usage: gguf-retype.ts <in.gguf> <out.gguf> --to <q4_0|nvfp4>=<regex> [--to ...]');
+  if (!inPath || !outPath || !values.to?.length) throw new Error('usage: gguf-retype.ts <in.gguf> <out.gguf> --to <q4_0|q8_0|nvfp4>=<regex> [--to ...]');
   const rules = values.to.map((r) => {
     const at = r.indexOf('=');
     const target = TARGETS[r.slice(0, at) as keyof typeof TARGETS];
-    if (at < 0 || target === undefined) throw new Error(`bad --to ${r}; expected q4_0=<regex> or nvfp4=<regex>`);
+    if (at < 0 || target === undefined) throw new Error(`bad --to ${r}; expected q4_0=<regex>, q8_0=<regex> or nvfp4=<regex>`);
     return { target, re: new RegExp(`^(?:${r.slice(at + 1)})$`) };
   });
 
@@ -155,10 +172,11 @@ function main() {
     if (target === undefined || target === t.type) { copy(); continue; }
     const [be, bb] = BLOCK[t.type] ?? [0, 0];
     if (!be || t.type === T.Q4_0 || t.type === T.NVFP4) throw new Error(`${t.name}: cannot convert from ggml type ${t.type}`);
-    if (target === T.Q4_0) {
+    if (target === T.Q4_0 || target === T.Q8_0) {
       if (t.dims[0] % 32) throw new Error(`${t.name}: row length ${t.dims[0]} is not a multiple of 32`);
-      outs.push({ ...t, type: T.Q4_0, bytes: elements(t) / 32 * 18, write: (fd) => {
-        writeSync(fd, quantizeQ4_0(toF32(readRange(inFd, h.dataStart + t.offset, elements(t) / be * bb), t.type, elements(t))));
+      const quantize = target === T.Q4_0 ? quantizeQ4_0 : quantizeQ8_0;
+      outs.push({ ...t, type: target, bytes: elements(t) / 32 * BLOCK[target][1], write: (fd) => {
+        writeSync(fd, quantize(toF32(readRange(inFd, h.dataStart + t.offset, elements(t) / be * bb), t.type, elements(t))));
       } });
     } else {
       const [ne0, ne1, nExp] = t.dims;
@@ -176,7 +194,7 @@ function main() {
       } });
       outs.push({ name: scaleName, dims: [nExp], type: T.F32, offset: 0, bytes: 4 * nExp, write: (fd) => writeSync(fd, new Uint8Array(globals.buffer)) });
     }
-    console.error(`${t.name}: ggml type ${t.type} -> ${target === T.Q4_0 ? 'q4_0' : 'nvfp4 + .scale'}`);
+    console.error(`${t.name}: ggml type ${t.type} -> ${target === T.NVFP4 ? 'nvfp4 + .scale' : target === T.Q4_0 ? 'q4_0' : 'q8_0'}`);
   }
 
   // Header: magic, version, counts, verbatim KV, tensor infos with new types and offsets; data padded per tensor.
