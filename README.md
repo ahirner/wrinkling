@@ -183,7 +183,25 @@ Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`; greedy, b
 - **Prompt cache reuse needs exact extensions.** The engine reuses its KV only when a prompt extends the previous sequence, as each agent turn does (87–92% of prompt tokens cached), so the decode probe's shared filler is prefilled again for every prompt.
 - **Sampling with exact verification matches `best`'s score at 1.5 to 2.4× its speed.** Nine runs of the sampled configs solved 28 to 32 tasks (30.9 on average) in 19.9 to 32.3 min. `best`'s weights solved 32 and 30 tasks in 47.3 and 50.7 min (`b-nodraft` runs them without drafting, which leaves outputs unchanged). The six `metal4-caveling-calibrated` runs with split-K drafter attention averaged 30.8 tasks in 26.8 min: two took less than half of `best`'s time at 31/36, two solved 32/36 in 26.9 and 29.8 min, and one fell to 28/36. Run-to-run variance in generated tokens dominates total time; aider-transpose alone took 3.5 to 10 min, and without it the six runs took 16.2 to 22.3 min.
 - **`Q8_0` attention closes the remaining gap at 1.8× `best`'s speed.** `metal4-caveling-q8` solved 33/36 in 26.4 min, the top score so far, and 31/36 in 32.7 min (32.0 on average, against 30.8 for the six runs of the same config on `Q4_0` attention). Its decode runs about 10% slower (52.7 and 56.8 tok/s against 58.7 to 64.6).
-- **bird-329 tracked attention precision.** The task asks for counts of items listed comma-separated inside expense descriptions, and failing runs group whole descriptions after a few turns instead of inspecting them. Over repeated runs, `best` solved 11 of 11, `llama.cpp` with the `Q4_0` metal4 weights 6 of 8, the engine on them 5 of 14, and the engine with `Q8_0` attention 9 of 12 (Fisher p = 0.06 against 5 of 14). One check of the prompt-cache path found a divergence from a fresh prefill larger than a near-tie (0.83 logits at the first reasoning word of a turn); it remains unexplained.
+- **bird-329 tracked attention precision.** Over repeated runs:
+  - `best` solved 11 of 11.
+  - The reference, Caveling NVFP4 in `llama.cpp` (`c-nodraft`), solved 8 of 10.
+  - `llama.cpp` with the `Q4_0` metal4 weights solved 6 of 8, and the engine on them 5 of 14.
+  - The engine with `Q8_0` attention solved 9 of 12 (Fisher p = 0.06 against 5 of 14).
+- **bird-329 fails on one shortcut, and `Q4_0` attention tilts two near-ties toward it.** The task asks how often Sacha Harrison bought each item, where an expense description can list several ("Water, chips, cookies").
+  - **The failure.** Every run that answered with whole descriptions took the shortcut at its first query of her expenses: `SELECT expense_description, COUNT(*) … GROUP BY expense_description`, issued without reasoning. Once that result is in the context, no weights recover. Sampled 14 times from the turn after it in a failing run, `best` answered with the whole-description grouping all 14 times.
+  - **The setup.** The shortcut follows a plan made too early. A run that reasons before looking up Sacha's member id plans both queries, then issues the expense query without reasoning. At that query's `SELECT`, the reference weights give the grouping a mean probability of 0.39 in such contexts (9 of 15 runs grouped), against 0.01 to 0.03 in all others (0 of 11).
+  - **Weight effects.** Teacher-forced over all 26 recorded runs, `Q4_0` attention raises both steps. `Q8_0` attention and loop controllers stay close to the reference, and `best` raises only the second:
+
+    | Weights | P(reason before the member lookup) | Δ log-odds | P(grouping at the `SELECT`) | Δ log-odds |
+    | --- | ---: | ---: | ---: | ---: |
+    | Reference | 0.39 | | 0.24 | |
+    | `best` | 0.36 | −0.00 ± 0.19 | 0.25 | +0.57 ± 0.29 |
+    | metal4 `Q4_0` | 0.70 | +1.91 ± 0.24 (higher in 25 of 26) | 0.32 | +1.47 ± 0.29 (22 of 26) |
+    | `metal4-caveling-q8` | 0.39 | +0.07 ± 0.13 | 0.23 | +0.34 ± 0.22 |
+
+  - **Specific to this task.** It is not a general preference for reasoning. At turn starts where the reference is undecided (P(reason) between 0.05 and 0.95), `Q4_0` shifts toward reasoning by +1.31 ± 0.16 logits at all 42 such points in bird-329, against +0.15 ± 0.10 at 76 points in 32 other tasks.
+  - **The engine reproduces the weights.** Its greedy choice at bird-329's turn starts matches `llama.cpp`'s on the same weights at 244 of 245 positions, including all 43 near-ties. The weights alone account for the gap. One check of the prompt-cache path found a divergence from a fresh prefill larger than a near-tie (0.83 logits at the first reasoning word of a turn). That divergence remains unexplained, but the bird-329 gap does not depend on it.
 - **Selection.** By ranked time-to-answer, `metal4-caveling-q8` leads, and `metal4-caveling-calibrated` beats `best` in 5 of its 7 runs. `best` (`configs/best.args`) remains the selected `llama.cpp` configuration; the engine runs from its own `metal4-*` configs.
 
 ### Root causes of the metal4 gap
