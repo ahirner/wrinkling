@@ -191,16 +191,17 @@ Decode probe (tok/s, mean of `code`, `sql` and `prose`; effort `high`; greedy, b
 - **bird-329 fails on one shortcut, and `Q4_0` attention tilts two near-ties toward it.** The task asks how often Sacha Harrison bought each item, where an expense description can list several ("Water, chips, cookies").
   - **The failure.** Every run that answered with whole descriptions took the shortcut at its first query of her expenses: `SELECT expense_description, COUNT(*) … GROUP BY expense_description`, issued without reasoning. Once that result is in the context, no weights recover. Sampled 14 times from the turn after it in a failing run, `best` answered with the whole-description grouping all 14 times.
   - **The setup.** The shortcut follows a plan made too early. A run that reasons before looking up Sacha's member id plans both queries, then issues the expense query without reasoning. At that query's `SELECT`, the reference weights give the grouping a mean probability of 0.39 in such contexts (9 of 15 runs grouped), against 0.01 to 0.03 in all others (0 of 11).
-  - **Weight effects.** Teacher-forced over all 26 recorded runs, `Q4_0` attention raises both steps. `Q8_0` attention and loop controllers stay close to the reference, and `best` raises only the second:
+  - **Weight effects.** Teacher-forced over all 26 recorded runs, `Q4_0` attention raises both steps. With attention at `Q8_0`, both stay close to the reference whether the loop controllers are `Q4_0` or `Q8_0`, so attention precision alone accounts for the tilt. `best` raises only the second step:
 
     | Weights | P(reason before the member lookup) | Δ log-odds | P(grouping at the `SELECT`) | Δ log-odds |
     | --- | ---: | ---: | ---: | ---: |
     | Reference | 0.39 | | 0.24 | |
     | `best` | 0.36 | −0.00 ± 0.19 | 0.25 | +0.57 ± 0.29 |
     | metal4 `Q4_0` | 0.70 | +1.91 ± 0.24 (higher in 25 of 26) | 0.32 | +1.47 ± 0.29 (22 of 26) |
-    | `metal4-caveling-q8` | 0.39 | +0.07 ± 0.13 | 0.23 | +0.34 ± 0.22 |
+    | + attention `Q8_0` | 0.41 | +0.07 ± 0.13 | 0.24 | +0.38 ± 0.21 |
+    | + loop controllers `Q8_0` (`metal4-caveling-q8`) | 0.39 | +0.07 ± 0.13 | 0.23 | +0.34 ± 0.22 |
 
-  - **Specific to this task.** It is not a general preference for reasoning. At turn starts where the reference is undecided (P(reason) between 0.05 and 0.95), `Q4_0` shifts toward reasoning by +1.31 ± 0.16 logits at all 42 such points in bird-329, against +0.15 ± 0.10 at 76 points in 32 other tasks.
+  - **Specific to this task.** It is not a general preference for reasoning. At turn starts where the reference is undecided (P(reason) between 0.05 and 0.95), `Q4_0` shifts toward reasoning by +1.31 ± 0.16 logits at all 42 such points in bird-329, against +0.15 ± 0.10 at 76 points in 32 other tasks. With attention at `Q8_0`, the bird-329 shift is −0.02 ± 0.08 (loop controllers at `Q4_0`) and +0.00 ± 0.08 (at `Q8_0`).
   - **The engine reproduces the weights.** Its greedy choice at bird-329's turn starts matches `llama.cpp`'s on the same weights at 244 of 245 positions, including all 43 near-ties. The weights alone account for the gap. One check of the prompt-cache path found a divergence from a fresh prefill larger than a near-tie (0.83 logits at the first reasoning word of a turn). That divergence remains unexplained, but the bird-329 gap does not depend on it.
 - **Selection.** By ranked time-to-answer, `metal4-caveling-q8` leads, and `metal4-caveling-calibrated` beats `best` in 5 of its 7 runs. `best` (`configs/best.args`) remains the selected `llama.cpp` configuration; the engine runs from its own `metal4-*` configs.
 
