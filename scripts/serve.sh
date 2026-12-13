@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # Start the server for configs/<name>.args (one flag or "flag value" per line, # comments ok).
 # `--engine inkling-metal4` in the config runs engines/inkling-metal4's server instead of llama-server.
-# Usage: scripts/serve.sh <name> [extra server args...]
-# Env: LLAMA_SERVER (binary, default: llama-server on PATH), PYTHON (default .venv/bin/python), PORT (default 8080)
+# Usage: scripts/serve.sh <name> [--search-proxy] [extra server args...]
+#   --search-proxy also runs codex-llama.cpp-bridge in front of the server, so Codex can use it over the Responses API
+#   with its web search mapped to an MCP search tool. The bridge reads BRIDGE_CONFIG with `upstream` pointed at this server.
+# Env: LLAMA_SERVER (binary, default: llama-server on PATH), PYTHON (default .venv/bin/python), PORT (default 8080),
+#   BRIDGE_CONFIG (default ~/.codex/llama-bridge.config.json)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-name=${1:?usage: serve.sh <config-name> [extra args]}; shift
+name=${1:?usage: serve.sh <config-name> [--search-proxy] [extra args]}; shift
+search_proxy=false
+extra=()
+for a in "$@"; do
+  if [[ $a == --search-proxy ]]; then search_proxy=true; else extra+=("$a"); fi
+done
 cfg=configs/$name.args
 [[ -f $cfg ]] || { echo "no such config: $cfg" >&2; exit 1; }
 args=()
@@ -23,4 +31,17 @@ case $engine in
   *) echo "unknown engine: $engine" >&2; exit 1 ;;
 esac
 mkdir -p "runs/$name"
-exec "${cmd[@]}" "${args[@]}" --port "${PORT:-8080}" "$@" 2>&1 | tee "runs/$name/server.log"
+port=${PORT:-8080}
+if $search_proxy; then
+  base=${BRIDGE_CONFIG:-$HOME/.codex/llama-bridge.config.json}
+  [[ -f $base ]] || { echo "no bridge config: $base (set BRIDGE_CONFIG)" >&2; exit 1; }
+  bridge_cfg=runs/$name/bridge.config.json
+  node -e 'const [base, upstream] = process.argv.slice(1);
+    console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }, null, 2));' \
+    "$base" "http://127.0.0.1:$port/v1" >"$bridge_cfg"
+  npx --yes codex-llama.cpp-bridge@0.0.1 "$bridge_cfg" >"runs/$name/bridge.log" 2>&1 &
+  bridge_pid=$!
+  trap 'kill "$bridge_pid" 2>/dev/null' EXIT
+  echo "codex-llama.cpp-bridge -> :$port, config $bridge_cfg, log runs/$name/bridge.log"
+fi
+"${cmd[@]}" "${args[@]}" --port "$port" ${extra[@]+"${extra[@]}"} 2>&1 | tee "runs/$name/server.log"

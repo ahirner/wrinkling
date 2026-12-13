@@ -31,7 +31,15 @@ npm install           # installs the harness's only dependency: run (QuickJS san
 scripts/serve.sh best   # serves on :8080 (override via PORT and LLAMA_SERVER), logs to runs/best/server.log
 ```
 
-Append extra `llama-server` flags after the config name to override defaults for a session. Configs with `--engine inkling-metal4` start that engine's Python server instead (`PYTHON`, default `.venv/bin/python`). The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with the following runtime contracts:
+Append extra `llama-server` flags after the config name to override defaults for a session. Configs with `--engine inkling-metal4` start that engine's Python server instead (`PYTHON`, default `.venv/bin/python`).
+
+`--search-proxy` also starts [codex-llama.cpp-bridge](https://www.npmjs.com/package/codex-llama.cpp-bridge) 0.0.1 (through `npx`), so Codex can use the server over the Responses API with its web search mapped to an MCP search tool. The bridge reads `BRIDGE_CONFIG` (default `~/.codex/llama-bridge.config.json`, which sets the listen address and the search mapping) with `upstream` pointed at this server's `PORT`, logs to `runs/<name>/bridge.log`, and stops with the server:
+
+```sh
+scripts/serve.sh metal4-caveling-q8 --search-proxy
+```
+
+The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with the following runtime contracts:
 
 - **Sampling:** set `temperature: 1.0`, `top_p: 1.0`, `top_k: 0`, and `min_p: 0`. These match Inkling-2-Mini's recommended settings and override `llama.cpp` defaults (configured both on the server and per request by the harness).
 - **Reasoning effort:** pass `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or a number in `0`–`0.99`, defaulting to `high`). Control thinking depth exclusively with `reasoning_effort`, because `--reasoning-budget` re-arms on every thinking block ([llama.cpp #32836](https://github.com/ggml-org/llama.cpp/issues/32836)).
@@ -85,8 +93,8 @@ scripts/validate-patch.sh <patched-bin-dir>
 | Path | Role |
 | --- | --- |
 | `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf`, pinned by revision and `scripts/models.sha256` |
-| `scripts/serve.sh` | Launches the server of `configs/<name>.args` (`llama-server` unless the config names `--engine inkling-metal4`) |
-| `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` loop controllers, then the engine's `quantize_models.sh` |
+| `scripts/serve.sh` | Launches the server of `configs/<name>.args` (`llama-server` unless the config names `--engine inkling-metal4`), optionally behind codex-llama.cpp-bridge (`--search-proxy`) |
+| `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` or `Q8_0` loop controllers, then the engine's `quantize_models.sh` (attention, loop and head types via `ATTN_TYPE`, `LOOP_TYPE`, `OUTPUT_TYPE`) |
 | `bench/replay.ts`, `scripts/replay-tokens.py`, `tools/llama-score.cpp` | Teacher-forced replay of recorded runs: chat rendering and tokenization (the engine's template and tokenizer, identical to `llama.cpp`'s for text), `llama.cpp` scorer (`scripts/build-llama-score.sh`) |
 | `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
 | `scripts/validate-patch.sh` | Validates a PR #32808 build against stock logits, backend op tests, graph placement, and `llama-bench` |
