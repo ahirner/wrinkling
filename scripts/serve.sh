@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the server for configs/<name>.args (one flag or "flag value" per line, # comments ok).
-# `--engine inkling-metal4` in the config runs engines/inkling-metal4's server instead of llama-server.
+# `--engine` in the config selects the server (default llama.cpp).
 # Usage: scripts/serve.sh <name> [--search-proxy] [extra server args...]
 #   --search-proxy also runs codex-llama.cpp-bridge in front of the server, so Codex can use it over the Responses API
 #   with its web search mapped to an MCP search tool. The bridge reads BRIDGE_CONFIG with `upstream` pointed at this server.
@@ -28,6 +28,7 @@ done <"$cfg"
 case $engine in
   llama.cpp) cmd=("${LLAMA_SERVER:-llama-server}") ;;
   inkling-metal4) cmd=("${PYTHON:-.venv/bin/python}" engines/inkling-metal4/scripts/metal4_server.py) ;;
+  muse-inference) cmd=(scripts/glimmer/muse.sh) ;;
   *) echo "unknown engine: $engine" >&2; exit 1 ;;
 esac
 mkdir -p "runs/$name"
