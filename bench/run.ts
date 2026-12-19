@@ -7,6 +7,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { runAgent } from '../harness/agent.ts';
+import { chatDefaults } from '../harness/llm.ts';
 import { codeCommit } from './commit.ts';
 import { appendCsv } from './csv.ts';
 import { bufferSummary, memoryColumns, processMemory, startServer, stopServer, type ManagedServer } from './server.ts';
@@ -29,7 +30,7 @@ const { values } = parseArgs({
     suite: { type: 'string', default: 'smoke' },
     only: { type: 'string', default: KINDS.join(',') },
     tasks: { type: 'string' },
-    effort: { type: 'string', default: 'high' },
+    effort: { type: 'string' },
     note: { type: 'string', default: '' },
   },
 });
@@ -57,6 +58,7 @@ if (values.tasks) {
 if (!tasks.length) usage('the selection is empty');
 
 const config = target.kind === 'managed' ? target.config : target.label;
+const commit = codeCommit();
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runDir = path.join(ROOT, 'runs', config, `${suite}-${stamp}`);
 await mkdir(runDir, { recursive: true });
@@ -77,13 +79,18 @@ const record = async (row: TaskRow) => {
   await appendFile(path.join(runDir, 'results.jsonl'), JSON.stringify(row) + '\n');
 };
 let vision: 'ok' | 'wrong' | undefined;
+let effort = values.effort;
 try {
+  const defaults = await chatDefaults(url);
+  effort ??= defaults.effort;
+  const { sampling } = defaults;
+  log(`effort ${effort}, sampling ${JSON.stringify(sampling)}`);
   if (suite === 'smoke') {
     // Preflight: one image question at low effort (checks the mmproj path end to end).
     const t = await visionPreflightTask();
     const ws = path.join(runDir, 'vision');
     const s = await t.setup(ws);
-    const r = await runAgent({ baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: 'low', maxTurns: 3, timeMs: 60_000, transcriptPath: path.join(ws, 'transcript.jsonl') });
+    const r = await runAgent({ baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: 'low', sampling, maxTurns: 3, timeMs: 60_000, transcriptPath: path.join(ws, 'transcript.jsonl') });
     const g = await t.grade(ws, r.answer);
     vision = g.correct ? 'ok' : 'wrong';
     log(`vision preflight: ${vision} in ${(r.wallMs / 1000).toFixed(1)} s (${r.finish}; ${g.detail})`);
@@ -102,7 +109,7 @@ try {
     }
     log(`[${i + 1}/${tasks.length}] ${t.id} (cap ${t.capMs / 60_000} min)`);
     const r = await runAgent({
-      baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort: values.effort,
+      baseUrl: url, prompt: s.prompt, images: s.images, hostFunctions: s.host, apiDoc: s.apiDoc, effort, sampling,
       maxTurns: 25, timeMs: t.capMs, transcriptPath: path.join(runDir, t.id, 'transcript.jsonl'), log: (l) => log(`  ${l}`),
     });
     const row = await gradeRun(t, ws, r);
@@ -110,11 +117,11 @@ try {
     log(`  => ${row.correct ? 'PASS' : 'FAIL'} ${r.finish} ${(row.wallMs / 1000).toFixed(1)} s, ${r.turns} turns, gen ${r.totals.predictedN} tok; ${row.detail}`);
   }
 } finally {
-  const mem = server ? processMemory(server.proc.pid!) : undefined;
+  const mem = server ? processMemory(server.memoryPid) : undefined;
   if (server) await stopServer(server.proc);
   const bufs = server ? await bufferSummary(serverLog) : undefined;
   const summary = pickSummary({
-    date: stamp, config, args: target.kind === 'managed' ? target.args : '', commit: codeCommit(), suite, effort: values.effort!,
+    date: stamp, config, args: target.kind === 'managed' ? target.args : '', commit, suite, effort,
     ...taskColumns(rows, tasks.length), vision, ...(server ? { ...memoryColumns(mem, bufs), splits: bufs?.splits } : {}), note: values.note!,
   });
   await writeFile(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');

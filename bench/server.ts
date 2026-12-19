@@ -1,4 +1,4 @@
-// Server lifecycle (llama-server or inkling-metal4) and memory accounting shared by bench/run.ts and bench/probe.ts.
+// Server lifecycle and memory accounting shared by bench/run.ts and bench/probe.ts.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -16,6 +16,8 @@ export const configArgs = (config: string) => readArgsFile(path.join(ROOT, 'conf
 /** Server launchers by engine; a config picks one with `--engine <name>` (default llama.cpp). */
 const ENGINES: Record<string, (args: string[]) => { bin: string; args: string[] }> = {
   'llama.cpp': (args) => ({ bin: process.env.LLAMA_SERVER ?? 'llama-server', args }),
+  'llama.cpp-b13504': (args) => ({ bin: path.join(ROOT, 'scripts/glimmer/llama.sh'), args }),
+  'muse-inference': (args) => ({ bin: path.join(ROOT, 'scripts/glimmer/muse.sh'), args }),
   // Python standard library only; the engine itself is build/libinkling_metal4.dylib (make in the submodule).
   'inkling-metal4': (args) => ({
     bin: process.env.PYTHON ?? path.join(ROOT, '.venv/bin/python'),
@@ -38,7 +40,14 @@ const accepts = (port: number) => new Promise<boolean>((resolve) => {
   s.once('error', () => resolve(false));
 });
 
-export interface ManagedServer { proc: ChildProcess; url: string; loadMs: number }
+export interface ManagedServer { proc: ChildProcess; memoryPid: number; url: string; loadMs: number }
+
+function modelPid(engine: string, pid: number) {
+  if (engine !== 'muse-inference') return pid;
+  const worker = Number(execFileSync('pgrep', ['-P', String(pid), '-f', '/muse_glimmer_batching_worker'], { encoding: 'utf8' }));
+  if (!Number.isInteger(worker) || worker <= 0) throw new Error(`expected one Glimmer worker under pid ${pid}`);
+  return worker;
+}
 
 /**
  * Starts the server of configs/<config>.args plus `extraArgs` (later flags win) and waits for /health.
@@ -46,7 +55,7 @@ export interface ManagedServer { proc: ChildProcess; url: string; loadMs: number
  */
 export async function startServer(config: string, port: number, logFile: string, extraArgs: string[] = []): Promise<ManagedServer> {
   if (await accepts(port)) throw new Error(`port ${port} is already in use; stop that server or pick another --port`);
-  const { bin, args } = serverCommand([...(await configArgs(config)), ...extraArgs, '--port', String(port)]);
+  const { engine, bin, args } = serverCommand([...(await configArgs(config)), ...extraArgs, '--port', String(port)]);
   const log = createWriteStream(logFile);
   log.write(`# ${bin} ${args.join(' ')}\n`);
   const proc = spawn(bin, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -57,11 +66,18 @@ export async function startServer(config: string, port: number, logFile: string,
   const t0 = Date.now();
   while (Date.now() - t0 < 10 * 60_000) {
     if (exited()) throw new Error(`${bin} exited (${proc.exitCode ?? proc.signalCode}); see ${logFile}`);
-    const healthy = await fetch(`${url}/health`).then((r) => r.ok, () => false);
-    if (healthy && !exited()) return { proc, url, loadMs: Date.now() - t0 };
+    const healthy = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false);
+    if (healthy && !exited()) {
+      try {
+        return { proc, memoryPid: modelPid(engine, proc.pid!), url, loadMs: Date.now() - t0 };
+      } catch (error) {
+        await stopServer(proc);
+        throw error;
+      }
+    }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  proc.kill('SIGKILL');
+  await stopServer(proc);
   throw new Error(`${bin} did not become healthy within 10 min; see ${logFile}`);
 }
 
@@ -69,7 +85,7 @@ export async function stopServer(proc: ChildProcess) {
   if (proc.exitCode !== null || proc.signalCode !== null) return;
   const done = new Promise((r) => proc.once('exit', r));
   proc.kill('SIGINT');
-  await Promise.race([done, new Promise((r) => setTimeout(r, 15_000))]);
+  await Promise.race([done, new Promise((r) => setTimeout(r, 15_000).unref())]);
   if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
 }
 
