@@ -16,6 +16,7 @@ export const configArgs = (config: string) => readArgsFile(path.join(ROOT, 'conf
 /** Server launchers by engine; a config picks one with `--engine <name>` (default llama.cpp). */
 const ENGINES: Record<string, (args: string[]) => { bin: string; args: string[] }> = {
   'llama.cpp': (args) => ({ bin: process.env.LLAMA_SERVER ?? 'llama-server', args }),
+  'llama.cpp-b13504': (args) => ({ bin: path.join(ROOT, 'scripts/glimmer/llama.sh'), args }),
   'muse-inference': (args) => ({ bin: path.join(ROOT, 'scripts/glimmer/muse.sh'), args }),
   // Python standard library only; the engine itself is build/libinkling_metal4.dylib (make in the submodule).
   'inkling-metal4': (args) => ({

@@ -27,6 +27,7 @@ while IFS= read -r line; do
 done <"$cfg"
 case $engine in
   llama.cpp) cmd=("${LLAMA_SERVER:-llama-server}") ;;
+  llama.cpp-b13504) cmd=(scripts/glimmer/llama.sh) ;;
   inkling-metal4) cmd=("${PYTHON:-.venv/bin/python}" engines/inkling-metal4/scripts/metal4_server.py) ;;
   muse-inference) cmd=(scripts/glimmer/muse.sh) ;;
   *) echo "unknown engine: $engine" >&2; exit 1 ;;
