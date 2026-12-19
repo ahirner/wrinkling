@@ -51,7 +51,12 @@ class GlimmerChat(SelectedTemplateChat):
 
 def build_app(model, settings):
     options = glimmer.server_options(model, settings)
-    args = serve_batching._parse_args([*options, "--api-dialect", "openai", "--evict-idle-sessions"])
+    # By default Muse holds Chat headers until the first token. Start SSE
+    # keepalives before a long prefill exceeds the client's headers timeout.
+    args = serve_batching._parse_args([
+        *options, "--api-dialect", "openai", "--evict-idle-sessions",
+        "--streaming-preflight-timeout", "1",
+    ])
     app = serve_batching.build_app_from_args(
         args, template_factory=SelectedTemplate, chat_factory=GlimmerChat,
         worker_env=glimmer.worker_environment(settings),
@@ -78,6 +83,9 @@ if __name__ == "__main__":
     with runtime.bind_server(settings.host, settings.port) as listener:
         app = build_app(model, settings)
         server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port))
-        server.run(sockets=[listener])
+        try:
+            server.run(sockets=[listener])
+        except KeyboardInterrupt:
+            sys.exit(130)
         if not server.started:
             sys.exit(1)
