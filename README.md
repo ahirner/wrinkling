@@ -1,6 +1,6 @@
 # wrinkling
 
-Local Inkling-2-Mini serving setup on `llama.cpp` (Metal), paired with a minimal code-mode agent harness and a 36-task evaluation suite tuned for wall-clock time-to-answer on a 48 GB Apple M5 Pro.
+Local Inkling-2-Mini and [Muse Glimmer 1.5](#muse-glimmer-15) servers, paired with a code-mode agent and a 36-task evaluation suite tuned for time-to-answer on a 48 GB Apple M5 Pro.
 
 **Selected configuration (`best`):** Caveling-2-Mini GSQ-RCO `IQ3_S` with the BF16 vision projector (`mmproj`) and DSpark `Q8_0` speculative drafter, configured for 128K context and `q8_0` KV cache on `llama.cpp` b13065 with [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
 
@@ -10,7 +10,7 @@ Local Inkling-2-Mini serving setup on `llama.cpp` (Metal), paired with a minimal
 - **Throughput:** 31.6 tok/s average decode across the full bench (0.59 draft acceptance). Undrafted, the IQ3_S candidates decode at ~36 tok/s at short context; `llama-bench` (`q8_0` KV) gives 30.1 tok/s at 32K and 27.8 tok/s at 64K. Stock b13065 without PR #32808 manages 3.95 tok/s at 32K (`f16` KV).
 - **Alternative engine:** [inkling-metal4](#inkling-metal4-experiments) decodes 2.6× faster at short context and finished the bench sooner on Caveling NVFP4 (38.1 min), but scores 27/36: it decodes greedily only, and 4 tasks per run loop until the 32K-token turn cap.
 
-## Prerequisites
+## Inkling prerequisites
 
 - **`llama.cpp` with Metal indexed-bias flash-attention ([PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808)):** evaluated on b13065 (`5bc3f57`) plus [`patches/llama-cpp-pr32808-metal-indexed-bias-fa.patch`](patches/llama-cpp-pr32808-metal-indexed-bias-fa.patch), the PR hand-rebased onto b13065 (sha256 `e451770b…a23905`, applies with `patch -p1`). `llama-server --version` then reports `5bc3f57+pr32808`; any newer build that includes the PR works too. Stock builds place global attention on the CPU and decode 7.4× slower at 32K.
 - **Node.js ≥ 24.2:** runs the `.ts` files directly (type stripping, `import.meta.main`); tested on Node 26.
@@ -23,7 +23,7 @@ scripts/download.sh   # downloads the ~12.7 GB (11.8 GiB) needed by the best con
 npm install           # installs the harness's only dependency: run (QuickJS sandbox)
 ```
 
-`scripts/download.sh` accepts a set name: `best` (default), `core` (all three benchmark candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, or `small`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
+`scripts/download.sh` accepts `best` (default), `core` (all three Inkling candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, `small`, `glimmer` or `glimmer-llama`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
 
 ## Serving
 
@@ -39,7 +39,7 @@ Append extra `llama-server` flags after the config name to override defaults for
 scripts/serve.sh metal4-caveling-q8 --search-proxy
 ```
 
-The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with the following runtime contracts:
+For Inkling, the OpenAI-compatible API at `http://127.0.0.1:8080/v1` uses the following settings.
 
 - **Sampling:** set `temperature: 1.0`, `top_p: 1.0`, `top_k: 0`, and `min_p: 0`. These match Inkling-2-Mini's recommended settings and override `llama.cpp` defaults (configured both on the server and per request by the harness).
 - **Reasoning effort:** pass `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or a number in `0`–`0.99`, defaulting to `high`). Control thinking depth exclusively with `reasoning_effort`, because `--reasoning-budget` re-arms on every thinking block ([llama.cpp #32836](https://github.com/ggml-org/llama.cpp/issues/32836)).
@@ -48,6 +48,33 @@ The server exposes an OpenAI-compatible API at `http://127.0.0.1:8080/v1` with t
 - **Prompt cache reuse:** round-trip `reasoning_content` on assistant messages. With `--reasoning-preserve` (on by default) the chat template keeps past reasoning, so each turn's prompt extends the previous one byte for byte and reuses its KV cache.
 - **Vision token budget:** images are capped at 1,024 tokens by default; the model supports up to 4,096 via `--image-max-tokens`.
 - **Host RAM prompt cache:** `--cache-ram` defaults to 8,192 MiB. Pass `--cache-ram 2048` when lowering total host RAM matters more than retaining cached prompts across separate conversations.
+
+## Muse Glimmer 1.5
+
+On Apple silicon with macOS 26.2 or later, use [Muse Inference](https://dev.meta.ai/docs/muse-glimmer/muse-inference) with the [30B Metal INT4 vision export](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch). This path needs Nix, uv, and the Hugging Face CLI for the initial download. The search proxy also needs Node.js, npm and Bash 4.3 or later. It uses the same bridge config as `best`.
+
+```sh
+scripts/download.sh glimmer                     # once, 17.95 GB
+PORT=7172 scripts/serve.sh glimmer --search-proxy
+```
+
+In another terminal, run `codex --profile llama` with the existing Responses profile (`model = "local"`, base URL `http://127.0.0.1:10901/v1`). No `-c` override is needed. The config sets a 131,072-token context. On the `local` alias, the [Responses adapter](scripts/glimmer/responses.py) maps the profile's `high` and `persistent` to `medium`. Use model `glimmer_1_5` to request any [native effort](https://dev.meta.ai/docs/muse-glimmer/settings) directly, including `high` and `xhigh`. Inkling profiles and weights stay unchanged.
+
+| Port with this command | Endpoint | Client |
+| --- | --- | --- |
+| 7172 | `/v1/chat/completions`, `/v1/responses`, `/v1/models` | Direct clients and the repo agent, model `glimmer_1_5` |
+| 10901 | `/v1/responses`, `/v1/models` | Codex through the search bridge, listening on the address in `BRIDGE_CONFIG` |
+
+Omit `--search-proxy` for direct access alone. The local Responses subset supports text, inline PNG or JPEG data URLs and function tools with `tool_choice: "auto"` or `"none"`. Send the full conversation with `store: false`. Codex runs the mapped MCP search tool and sends its result back. Search queries can leave the Mac. Streaming clients receive `response.in_progress` during long prefills and separate reasoning and message events. The bridge can buffer assistant messages while it determines their phase.
+
+The launcher pins [Muse Inference 0.1.0rc6](https://pypi.org/project/muse-inference/0.1.0rc6/) under `build/glimmer` with Nix Python 3.13. It loads `model.pte` and `pos_embed.bin`, uses seven DFlash2 proposals, and retains one session for replaying generated tokens on follow-up turns. A different session can evict an idle one. The server and harness use temperature 1, top-p 0.95 and top-k 64. Chat finish events carry worker timings. Logs are in `runs/glimmer/{server,bridge}.log`. The adapter tests run with `build/glimmer/bin/python -B scripts/glimmer/test_responses.py` after the first launch.
+
+`glimmer-llama` uses [Meta's GGUFs](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) and a separate [llama.cpp b13504](https://github.com/ggml-org/llama.cpp/releases/tag/b13504) Nix build. The Inkling build predates [Glimmer 1.5 vision support](https://github.com/ggml-org/llama.cpp/pull/35153). Stop the first server before switching. The optional search bridge goes directly to llama.cpp and forwards the client's effort.
+
+```sh
+scripts/download.sh glimmer-llama               # once, 19.23 GB
+PORT=7172 scripts/serve.sh glimmer-llama --search-proxy
+```
 
 ## Code-mode agent
 
@@ -75,7 +102,8 @@ scripts/build-llama-score.sh        # once, for replay: builds build/llama-score
 node bench/replay.ts --run runs/best/full-<date> --ref <model.gguf> --llama <name>=<model.gguf> --metal4 <name>=<config>
 ```
 
-- **Servers:** the runner (`smoke` and `full`) starts its own server (`llama-server`, or the inkling-metal4 server for `--engine inkling-metal4` configs) on port `8090` (`--port` to change), `probe` on `8091`. Both refuse a port that is already in use. Pass `--args="--spec-draft-n-max 2"` to append one-off `llama-server` overrides after the config file (the `=` form keeps flag-prefixed values intact). To bench an already running server instead, pass `--url http://127.0.0.1:8080 --label <name>`; such runs have no memory columns.
+- The runner starts the configured engine on port `8090` for `smoke` and `full` or `8091` for `probe`. Both refuse occupied ports. Override with `--port`. Pass `--args="--spec-draft-n-max 2"` to append server flags. Use `--url http://127.0.0.1:8080 --label <name>` for an existing server without memory measurements.
+- The agent and benchmark read `/v1/models` once to select sampling and effort. Inkling defaults to `high` and Glimmer to `medium`. Override with `--effort`. The vision preflight and fit needle always use `low`.
 - **Outputs:** per-task transcripts and workspaces go to `runs/<config>/<suite>-<date>/`, one summary row to `results/<suite>.csv`. A run is `incomplete` when a task failed to set up, the harness or grader failed, or the server exited early; failed tasks stay in the denominator.
 - **Grading:** model-written code under `jest` and model-written SQL run under `sandbox-exec` with no network, writes only in the task workspace, and the Aider reference solutions unreadable. BIRD results compare as row sets, or as sequences for questions that ask for an order (`"ordered": true` in `bench/tasks/bird.json`).
 - **Replay:** `bench/replay.ts` re-scores the tokens a recorded run sampled, teacher-forced, under other weights (`llama.cpp`) or engine configs (inkling-metal4, shaped like speculative verification), and reports per task how often each greedy prediction matches the reference model's, plus the log-likelihood loss for `llama.cpp` scorers. About 2 min per task and scorer instead of a 40-min suite run, it separates weight, engine and decoding effects (see [Root causes](#root-causes-of-the-metal4-gap)). Image tasks are skipped.
@@ -92,8 +120,9 @@ scripts/validate-patch.sh <patched-bin-dir>
 
 | Path | Role |
 | --- | --- |
-| `scripts/download.sh` | Downloads GGUF weights, vision projector, and drafters into `models/` (gitignored) via `.venv/bin/hf`, pinned by revision and `scripts/models.sha256` |
-| `scripts/serve.sh` | Launches the server of `configs/<name>.args` (`llama-server` unless the config names `--engine inkling-metal4`), optionally behind codex-llama.cpp-bridge (`--search-proxy`) |
+| `scripts/download.sh` | Downloads the pinned GGUF or ExecuTorch files into `models/` via `.venv/bin/hf` and checks `scripts/models.sha256` |
+| `scripts/serve.sh` | Launches the engine in `configs/<name>.args` (default `llama-server`), optionally behind codex-llama.cpp-bridge (`--search-proxy`) |
+| `scripts/glimmer/` | Muse Inference server, Responses adapter and pinned Nix builds for Glimmer |
 | `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` or `Q8_0` loop controllers, then the engine's `quantize_models.sh` (attention, loop and head types via `ATTN_TYPE`, `LOOP_TYPE`, `OUTPUT_TYPE`) |
 | `bench/replay.ts`, `scripts/replay-tokens.py`, `tools/llama-score.cpp` | Teacher-forced replay of recorded runs: chat rendering and tokenization (the engine's template and tokenizer, identical to `llama.cpp`'s for text), `llama.cpp` scorer (`scripts/build-llama-score.sh`) |
 | `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
@@ -112,7 +141,7 @@ Target platform: Apple MacBook Pro M5 Pro (48 GB unified memory) running `llama.
 1. **Hard resource bounds:** >100K usable context and <28 GB Metal memory.
 2. **Ranked time-to-answer:** total wall-clock time across the benchmark suite (12 ChartQA-human, 12 BIRD mini-dev (SQLite), and 12 Aider-polyglot JS tasks executed through the code-mode harness), plus 10 min, the longest per-task cap, for every task solved fewer than the top-scoring configuration. A configuration must save more than 10 min per lost task to outrank a better solver. `node bench/report.ts full` sorts runs by it.
 
-## Model inventory
+## Inkling model inventory
 
 All evaluated variants share the `inkling2_loop` architecture: 26.07B parameters, 128 MoE experts with 8 active per token, and 24 physical blocks with the middle 12 looped 3× for 48 logical layers. Physical layers 5, 11, 17, and 23 use global attention (8 global visits per token after looping), while all remaining layers use a 1,024-token sliding window. Attention uses 24 query heads, 8 KV heads, head dim 128, ShortConv cache length 4, and a 201,024-entry padded vocabulary (200,058 unpadded).
 
