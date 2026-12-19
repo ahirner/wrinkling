@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-mkdir -p build
-nix build --out-link build/glimmer-python --file scripts/glimmer/pkgs.nix python313
+source scripts/glimmer/runtime.sh
+glimmer_build python pkgs python313
 venv=build/glimmer
 if [[ ! -x $venv/bin/python ]]; then
   uv venv --python build/glimmer-python/bin/python3 "$venv"

@@ -31,18 +31,46 @@ case $engine in
   muse-inference) cmd=(scripts/glimmer/muse.sh) ;;
   *) echo "unknown engine: $engine" >&2; exit 1 ;;
 esac
-mkdir -p "runs/$name"
+logs="runs/$name"
+mkdir -p "$logs"
 port=${PORT:-8080}
-if $search_proxy; then
-  base=${BRIDGE_CONFIG:-$HOME/.codex/llama-bridge.config.json}
-  [[ -f $base ]] || { echo "no bridge config: $base (set BRIDGE_CONFIG)" >&2; exit 1; }
-  bridge_cfg=runs/$name/bridge.config.json
-  node -e 'const [base, upstream] = process.argv.slice(1);
-    console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }, null, 2));' \
-    "$base" "http://127.0.0.1:$port/v1" >"$bridge_cfg"
-  npx --yes codex-llama.cpp-bridge@0.0.1 "$bridge_cfg" >"runs/$name/bridge.log" 2>&1 &
-  bridge_pid=$!
-  trap 'kill "$bridge_pid" 2>/dev/null' EXIT
-  echo "codex-llama.cpp-bridge -> :$port, config $bridge_cfg, log runs/$name/bridge.log"
+cmd+=("${args[@]}" --port "$port" ${extra[@]+"${extra[@]}"})
+if ! $search_proxy; then
+  exec "${cmd[@]}" > >(tee "$logs/server.log") 2>&1
 fi
-"${cmd[@]}" "${args[@]}" --port "$port" ${extra[@]+"${extra[@]}"} 2>&1 | tee "runs/$name/server.log"
+
+base=${BRIDGE_CONFIG:-$HOME/.codex/llama-bridge.config.json}
+[[ -f $base ]] || { echo "no bridge config: $base (set BRIDGE_CONFIG)" >&2; exit 1; }
+bridge_cfg=$logs/bridge.config.json
+upstream=$port
+if [[ $engine == muse-inference ]]; then upstream=$((port + 1)); fi
+node -e 'const [base, upstream] = process.argv.slice(1);
+  console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }, null, 2));' \
+  "$base" "http://127.0.0.1:$upstream/v1" >"$bridge_cfg"
+
+# Monitor all three processes. Give each a process group so npx and the
+# native worker stop with the server, including on an early startup failure.
+set -m
+children=()
+stop_services() {
+  trap - INT TERM
+  for child in "${children[@]}"; do
+    kill -TERM -- "-$child" 2>/dev/null || true
+  done
+  wait
+}
+trap stop_services EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ $engine == muse-inference ]]; then
+  scripts/glimmer/responses.sh "$port" "$upstream" >"$logs/adapter.log" 2>&1 &
+  children+=("$!")
+  echo "Glimmer Responses :$upstream -> Chat :$port, log $logs/adapter.log"
+fi
+npx --yes codex-llama.cpp-bridge@0.0.1 "$bridge_cfg" >"$logs/bridge.log" 2>&1 &
+children+=("$!")
+echo "codex-llama.cpp-bridge -> :$upstream, config $bridge_cfg, log $logs/bridge.log"
+"${cmd[@]}" > >(tee "$logs/server.log") 2>&1 &
+children+=("$!")
+wait -n
