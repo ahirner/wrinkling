@@ -193,9 +193,12 @@ The two remaining misses are shared with `best`. The scores retain the original 
 
 The [decode probe](results/probe.csv) averages code, SQL and prose throughput. The Muse numbers include both passes at each depth. The first run completed all nine decode samples, then hit Node's five-minute wait for HTTP headers on the fit prompt. The launcher now starts Chat streaming after at most one second of waiting for the worker. The second pass retrieved the phrase with a cold cache.
 
-| Config | Effort | 0K tok/s | 32K tok/s | 96K tok/s | Fit tokens | Prefill tok/s | Needle | Process est. | Metal |
+| Config | Decode effort | 0K tok/s | 32K tok/s | 96K tok/s | Fit tokens | Prefill tok/s | Needle | Process est. | Metal |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
 | `glimmer` | medium | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | pass | 23.52 GiB | — |
+| `glimmer-llama` | medium | 16.4 | 14.4 | 11.2 | 126,732 | 147.5 | pass | 20.70 GiB | 21,526 MiB |
+
+Both fit requests used low effort with zero cached tokens. Prefilling 126,732 tokens took 8.4 minutes on Muse and 14.3 on llama.cpp. At 0K, 32K and 96K, llama.cpp accepted 34%, 34% and 36% of draft tokens respectively.
 
 The same prompt used for the fit probe also went through the search bridge at medium effort. Glimmer retrieved the phrase from 126,732 tokens in 9 min 5 s. The longest gap between streaming events was 15.0 s. The next turn reused 126,927 of 126,947 tokens, streamed its first reasoning text after 0.96 s and finished in 43.8 s. The worker footprint estimate reached 23.50 GiB. Muse reports neither a Metal allocation breakdown nor draft acceptance for this export. Its process estimate covers the inference worker and excludes the Python front end and search bridge.
 
