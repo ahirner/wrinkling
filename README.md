@@ -67,7 +67,9 @@ In another terminal, run `codex --profile llama` with the existing Responses pro
 | 7172 | `/v1/chat/completions`, `/v1/responses`, `/v1/models` | Direct clients and the repo agent, model `glimmer_1_5` |
 | 10901 | `/v1/responses`, `/v1/models` | Codex through the search bridge, listening on the address in `BRIDGE_CONFIG` |
 
-Omit `--search-proxy` for direct access alone. The local Responses subset supports text, inline PNG or JPEG data URLs and function tools with `tool_choice: "auto"` or `"none"`. Send the full conversation with `store: false`. Codex runs the mapped MCP search tool and sends its result back. Search queries can leave the Mac. Streaming clients receive `response.in_progress` during long prefills and separate reasoning and message events. The bridge can buffer assistant messages while it determines their phase.
+Omit `--search-proxy` for direct access alone. The local Responses subset supports text, inline PNG or JPEG data URLs and function tools with `tool_choice: "auto"` or `"none"`. Send the full conversation with `store: false`. Codex runs the mapped MCP search tool and sends its result back. Search queries can leave the Mac.
+
+Use `stream: true` for long prompts. The input and requested output share the 131,072-token context. Chat Completions sends keepalives during prefill. Responses sends `response.in_progress` and separate reasoning and message events. The bridge can buffer assistant messages while it determines their phase.
 
 The launcher pins [Muse Inference 0.1.0rc6](https://pypi.org/project/muse-inference/0.1.0rc6/) under `build/glimmer` with Nix Python 3.13. It loads `model.pte` and `pos_embed.bin`, uses seven DFlash2 proposals, and retains one session for replaying generated tokens on follow-up turns. A different session can evict an idle one. The server and harness use temperature 1, top-p 0.95 and top-k 64. Chat finish events carry worker timings. Logs are in `runs/glimmer/{server,bridge}.log`. The adapter tests run with `build/glimmer/bin/python -B scripts/glimmer/test_responses.py` after the first launch.
 
@@ -173,11 +175,16 @@ node bench/report.ts probe --note Glimmer
 
 The [full suite](results/full.csv) uses the same tasks, order, grading and time limits as Inkling (3 min for ChartQA, 6 for BIRD and 10 for Aider). Both Glimmer engines use a single 131,072-token slot, vision, seven DFlash2 proposals and [Meta's sampling settings](https://dev.meta.ai/docs/muse-glimmer/settings). The harness sends the measured effort directly to Chat Completions. Use `--effort low` or `--effort high` to change it.
 
-| Config | Effort | Score | ChartQA | BIRD | Aider | Total | Median/task | Generated | Gen tok/s | Timeouts | Process est. |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `glimmer` | medium | 34/36 | 11/12 | 11/12 | 12/12 | 36.0 min | 58.0 s | 37.6K | 23.1 | 0 | 21.20 GiB |
+| Config | Effort | Score | Ranked min | ChartQA | BIRD | Aider | Min | Median s/task | Generated | Gen tok/s | Timeouts | Process GiB (est.) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `glimmer` | low | 34/36 | 20.8 | 11/12 | 11/12 | 12/12 | 20.8 | 32.2 | 22.7K | 25.4 | 0 | 21.19 |
+| `glimmer` | medium | 34/36 | 36.0 | 11/12 | 11/12 | 12/12 | 36.0 | 58.0 | 37.6K | 23.1 | 0 | 21.20 |
+| `glimmer` | low | 32/36 | 40.0 | 11/12 | 9/12 | 12/12 | 20.0 | 30.8 | 21.5K | 25.6 | 0 | 21.19 |
+| `glimmer-llama` | medium | 34/36 | 47.7 | 11/12 | 11/12 | 12/12 | 47.7 | 69.3 | 40.9K | 19.6 | 0 | 22.95 |
 
-In the first medium run, Glimmer generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It gained two SQL answers over `best` by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). It also solved `bird-329`, which requires splitting a list of purchases.
+At medium effort the two runtimes passed the same 34 tasks. Muse finished 11.7 minutes sooner. The GGUF run accepted 45.3% of proposed tokens and used 21,527 MiB of Metal memory. At low effort the two Muse runs took about 20 minutes each. The second lost two SQL answers by leaving a newline in `bird-52` and returning extra columns in `bird-474`.
+
+In the first medium run, Muse generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It gained two SQL answers over `best` by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). It also solved `bird-329`, which requires splitting a list of purchases.
 
 The two remaining misses are shared with `best`. The scores retain the original grading rules.
 
