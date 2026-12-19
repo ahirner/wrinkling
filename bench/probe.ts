@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { streamChat } from '../harness/llm.ts';
+import { chatDefaults, streamChat } from '../harness/llm.ts';
 import { codeCommit } from './commit.ts';
 import { appendCsv } from './csv.ts';
 import { AIDER_DIR } from './prepare.ts';
@@ -30,7 +30,7 @@ const { values } = parseArgs({
     depths: { type: 'string', default: '0,32768,98304' },
     port: { type: 'string', default: '8091' },
     note: { type: 'string', default: '' },
-    effort: { type: 'string', default: 'high' }, // decode prompts; the agent workload is mostly reasoning tokens
+    effort: { type: 'string' }, // decode prompts; fit always uses low effort
   },
 });
 const usage = (msg: string): never => { console.error(msg); process.exit(2); };
@@ -41,9 +41,9 @@ const depths = values.depths!.split(',').map(Number);
 if (depths.some((d) => !Number.isInteger(d) || d < 0)) usage('--depths takes non-negative integers');
 const extra = values.args!.split(/\s+/).filter(Boolean);
 
-// Configured context size: the last -c/--ctx-size (llama.cpp) or --ctx (inkling-metal4) in config + extra args.
+// The last context size in config + extra args wins.
 const allArgs = [...(await configArgs(config)), ...extra];
-const ctxAt = allArgs.findLastIndex((a) => a === '-c' || a === '--ctx-size' || a === '--ctx');
+const ctxAt = allArgs.findLastIndex((a) => ['-c', '--ctx-size', '--ctx', '--context'].includes(a));
 const ctx = ctxAt >= 0 ? Number(allArgs[ctxAt + 1]) : usage(`${config} sets no context size`);
 
 // Deterministic filler: Exercism instructions (prose) and reference solutions (code), repeated.
@@ -77,14 +77,17 @@ const tps = (n: number, ms: number) => (ms ? +((n / ms) * 1000).toFixed(1) : 0);
 
 const server = await startServer(config, Number(values.port), serverLog, extra);
 const url = server.url;
-const chat = async (content: string, maxTokens: number, effort: string) => {
-  const r = await streamChat(url, { messages: [{ role: 'user', content }], max_tokens: maxTokens, reasoning_effort: effort, temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0 });
-  if (!r.timings) throw new Error('server sent no timings');
-  return { text: r.content, reasoning: r.reasoning, finish: r.finishReason, t: r.timings };
-};
 try {
   log(`server up in ${(server.loadMs / 1000).toFixed(1)} s, ctx ${ctx}`);
-  const tokenize = await fetch(`${url}/tokenize`, { method: 'POST', body: JSON.stringify({ content: corpus }) });
+  const defaults = await chatDefaults(url);
+  const effort = values.effort ?? defaults.effort;
+  const chat = async (content: string, maxTokens: number, reasoning_effort: string) => {
+    const r = await streamChat(url, { messages: [{ role: 'user', content }], max_tokens: maxTokens, reasoning_effort, ...defaults.sampling });
+    if (!r.timings) throw new Error('server sent no timings');
+    return { text: r.content, reasoning: r.reasoning, finish: r.finishReason, t: r.timings };
+  };
+  const tokenize = await fetch(`${url}/tokenize`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: corpus }) });
+  if (!tokenize.ok) throw new Error(`tokenize: HTTP ${tokenize.status}: ${(await tokenize.text()).slice(0, 500)}`);
   const corpusTokens = ((await tokenize.json()) as { tokens: unknown[] }).tokens.length;
   /** About `n` tokens of filler (whole corpus repeats plus a prefix cut by character ratio). */
   const filler = (n: number) => {
@@ -103,9 +106,9 @@ try {
       const pre = filler(depth);
       for (const [kind, p] of Object.entries(prompts)) {
         const content = depth ? `${pre}\n\n---\n\nIgnore the text above.\n\n${p}` : p;
-        const { t } = await chat(content, 512, values.effort!);
+        const { t } = await chat(content, 512, effort);
         record({
-          mode: 'decode', depth, kind, effort: values.effort, prompt_n: t.prompt_n, cached_n: t.cache_n, pp_tps: tps(t.prompt_n, t.prompt_ms),
+          mode: 'decode', depth, kind, effort, prompt_n: t.prompt_n, cached_n: t.cache_n, pp_tps: tps(t.prompt_n, t.prompt_ms),
           gen_n: t.predicted_n, tg_tps: tps(t.predicted_n, t.predicted_ms),
           draft_acc: t.draft_n ? +(t.draft_n_accepted / t.draft_n).toFixed(3) : '',
         });
@@ -118,7 +121,7 @@ try {
     const needle = 'The secret passphrase for the vault is "amber-kestrel-42".';
     const content = `${half}\n\n${needle}\n\n${half}\n\n---\n\nWhat is the secret passphrase for the vault mentioned in the text above? Reply with the passphrase only.`;
     const { text, reasoning, finish, t } = await chat(content, 1024, 'low');
-    const fitMem = processMemory(server.proc.pid!);
+    const fitMem = processMemory(server.memoryPid);
     record({
       mode: 'fit', depth: t.prompt_n + (t.cache_n ?? 0), kind: 'needle', effort: 'low', prompt_n: t.prompt_n, cached_n: t.cache_n,
       pp_tps: tps(t.prompt_n, t.prompt_ms), gen_n: t.predicted_n, tg_tps: tps(t.predicted_n, t.predicted_ms),
@@ -129,7 +132,7 @@ try {
     });
   }
 } finally {
-  const mem = processMemory(server.proc.pid!);
+  const mem = processMemory(server.memoryPid);
   await stopServer(server.proc);
   const bufs = await bufferSummary(serverLog);
   log(`memory: ${JSON.stringify({ ...mem, ...bufs })}`);
