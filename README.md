@@ -182,6 +182,7 @@ The [full suite](results/full.csv) uses the same tasks, order, grading and time 
 | `glimmer-llama` | low | 33/36 | 37.1 | 11/12 | 10/12 | 12/12 | 27.1 | 39.6 | 22.6K | 21.5 | 0 | 22.62 |
 | `glimmer` | low | 32/36 | 40.0 | 11/12 | 9/12 | 12/12 | 20.0 | 30.8 | 21.5K | 25.6 | 0 | 21.19 |
 | `glimmer-llama` | medium | 34/36 | 47.7 | 11/12 | 11/12 | 12/12 | 47.7 | 69.3 | 40.9K | 19.6 | 0 | 22.95 |
+| `glimmer` | high | 34/36 | 62.2 | 11/12 | 11/12 | 12/12 | 62.2 | 91.2 | 68.4K | 21.7 | 0 | 21.17 |
 
 At medium effort the two runtimes passed the same 34 tasks. Muse finished 11.7 minutes sooner. The GGUF run accepted 45.3% of proposed tokens and used 21,527 MiB of Metal memory. At low effort the two Muse runs took about 20 minutes each. The second lost two SQL answers by leaving a newline in `bird-52` and returning extra columns in `bird-474`.
 
