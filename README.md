@@ -2,7 +2,7 @@
 
 Local Inkling-2-Mini and [Muse Glimmer 1.5](#muse-glimmer-15) servers, paired with a code-mode agent and a 36-task evaluation suite tuned for time-to-answer on a 48 GB Apple M5 Pro.
 
-**Muse Glimmer 1.5** scored [34/36 in 36.0 minutes](#glimmer-benchmarks) at medium effort. Run `PORT=7172 scripts/serve.sh glimmer --search-proxy` with the [local Codex profile](#muse-glimmer-15).
+**Muse Glimmer 1.5** scored [34/36 on all three medium-effort runs](#glimmer-benchmarks), averaging 37.3 minutes. Run `PORT=7172 scripts/serve.sh glimmer --search-proxy` with the [local Codex profile](#muse-glimmer-15).
 
 **Inkling preset (`best`)** uses Caveling-2-Mini GSQ-RCO `IQ3_S` with the BF16 vision projector (`mmproj`) and DSpark `Q8_0` speculative drafter, configured for 128K context and `q8_0` KV cache on `llama.cpp` b13065 with [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
 
@@ -60,7 +60,7 @@ scripts/download.sh glimmer                     # once, 17.95 GB
 PORT=7172 scripts/serve.sh glimmer --search-proxy
 ```
 
-In another terminal, run `codex --profile llama`. Set `model_reasoning_effort = "medium"` in `~/.codex/llama.config.toml` alongside `model = "local"` and the Responses provider at `http://127.0.0.1:10901/v1`. No `-c` override is needed. Glimmer honors the [requested effort](https://dev.meta.ai/docs/muse-glimmer/settings) and defaults to `medium` when omitted. The server config sets a 131,072-token context.
+In another terminal, run `codex --profile llama`. The profile in `~/.codex/llama.config.toml` uses `model = "local"`, `model_reasoning_effort = "medium"` and a Responses provider at `http://127.0.0.1:10901/v1`. No `-c` override is needed. Glimmer honors the [requested effort](https://dev.meta.ai/docs/muse-glimmer/settings) and defaults to `medium` when omitted. The server config sets a 131,072-token context.
 
 | Port with this command | Endpoint | Client |
 | --- | --- | --- |
@@ -178,17 +178,20 @@ The [full suite](results/full.csv) uses the same tasks, order, grading and time 
 | Config | Effort | Score | Ranked min | ChartQA | BIRD | Aider | Min | Median s/task | Generated | Gen tok/s | Timeouts | Process GiB (est.) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `glimmer` | low | 34/36 | 20.8 | 11/12 | 11/12 | 12/12 | 20.8 | 32.2 | 22.7K | 25.4 | 0 | 21.19 |
+| `glimmer` | low | 33/36 | 31.9 | 11/12 | 10/12 | 12/12 | 21.9 | 33.1 | 23.0K | 25.2 | 0 | 21.20 |
 | `glimmer` | medium | 34/36 | 36.0 | 11/12 | 11/12 | 12/12 | 36.0 | 58.0 | 37.6K | 23.1 | 0 | 21.20 |
+| `glimmer` | medium | 34/36 | 37.0 | 11/12 | 11/12 | 12/12 | 37.0 | 53.6 | 38.6K | 23.1 | 0 | 21.25 |
 | `glimmer-llama` | low | 33/36 | 37.1 | 11/12 | 10/12 | 12/12 | 27.1 | 39.6 | 22.6K | 21.5 | 0 | 22.62 |
+| `glimmer` | medium | 34/36 | 38.8 | 11/12 | 11/12 | 12/12 | 38.8 | 56.6 | 39.5K | 23.3 | 0 | 21.21 |
 | `glimmer` | low | 32/36 | 40.0 | 11/12 | 9/12 | 12/12 | 20.0 | 30.8 | 21.5K | 25.6 | 0 | 21.19 |
 | `glimmer-llama` | medium | 34/36 | 47.7 | 11/12 | 11/12 | 12/12 | 47.7 | 69.3 | 40.9K | 19.6 | 0 | 22.95 |
 | `glimmer` | high | 34/36 | 62.2 | 11/12 | 11/12 | 12/12 | 62.2 | 91.2 | 68.4K | 21.7 | 0 | 21.17 |
 
-At medium effort the two runtimes passed the same 34 tasks. Muse finished 11.7 minutes sooner. The GGUF run accepted 45.3% of proposed tokens and used 21,527 MiB of Metal memory. At low effort the two Muse runs took about 20 minutes each. The second lost two SQL answers by leaving a newline in `bird-52` and returning extra columns in `bird-474`.
+**Use medium for consistent results.** Muse passed the same 34 tasks three times, averaging 37.3 minutes. High matched that score in 62.2 minutes. The GGUF run at medium took 47.7 minutes, accepted 45.3% of proposed tokens and used 21,527 MiB of Metal memory.
 
-In the first medium run, Muse generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It gained two SQL answers over `best` by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). It also solved `bird-329`, which requires splitting a list of purchases.
+**Low wins on ranked time.** It averaged 33/36 in 20.9 minutes on Muse, or 30.9 minutes with the miss penalty. SQL was the only source of variation. One run left a newline in `bird-52` and two returned extra columns in `bird-474`. All nine Glimmer runs passed every coding task and solved `bird-329`, which requires splitting a list of purchases.
 
-The two remaining misses are shared with `best`. The scores retain the original grading rules.
+At medium effort, Muse generated about half as many tokens as Inkling `best` (38.6K on average vs 75.6K). It gained two SQL answers by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). Both models missed the following tasks under the original grading rules.
 
 - In [`chartqa-23`](bench/tasks/chartqa.json), the smallest green and blue bars are 58 and 24. Glimmer answered 2.42, consistent with 58 ÷ 24. The dataset expects 1.216666667.
 - In [`bird-0`](bench/tasks/bird.json), Glimmer used the stored percentage. It differed from the reference ratio of two counts by 3.3 × 10⁻¹⁶, enough to fail exact comparison.
