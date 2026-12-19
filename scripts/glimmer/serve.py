@@ -1,6 +1,9 @@
+import argparse
 import json
 import sys
+from functools import partial
 from pathlib import Path
+from typing import get_args
 
 import uvicorn
 from fastapi import Body
@@ -8,13 +11,17 @@ from muse_inference import cli, glimmer, runtime
 from muse_inference._glimmer_chat import SelectedTemplate, SelectedTemplateChat
 from muse_inference._vendor.glimmer import serve_batching
 from muse_inference._vendor.llm_server.hud.metrics import Metrics
-from muse_inference.config import Settings, load_settings
+from muse_inference.config import ReasoningEffort, Settings, load_settings
 from muse_inference.timings import RequestMetrics, TimingHeaders
 
 from responses import install_responses
 
 
 class GlimmerChat(SelectedTemplateChat):
+    def __init__(self, *args, default_effort, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.default_effort = default_effort
+
     async def create(self, req, *, observer=None):
         if req.model == "local":
             req.model = self._model_id
@@ -26,7 +33,8 @@ class GlimmerChat(SelectedTemplateChat):
 
     def _normalize_reasoning(self, req):
         req = super()._normalize_reasoning(req)
-        req.chat_template_kwargs.setdefault("reasoning_effort", "medium")
+        if self.default_effort:
+            req.chat_template_kwargs.setdefault("reasoning_effort", self.default_effort)
         for key, default in (("temperature", 1.0), ("top_p", 0.95), ("top_k", 64)):
             if getattr(req, key) is None:
                 setattr(req, key, default)
@@ -49,7 +57,7 @@ class GlimmerChat(SelectedTemplateChat):
             yield chunk
 
 
-def build_app(model, settings):
+def build_app(model, settings, default_effort):
     options = glimmer.server_options(model, settings)
     # By default Muse holds Chat headers until the first token. Start SSE
     # keepalives before a long prefill exceeds the client's headers timeout.
@@ -58,7 +66,7 @@ def build_app(model, settings):
         "--streaming-preflight-timeout", "1",
     ])
     app = serve_batching.build_app_from_args(
-        args, template_factory=SelectedTemplate, chat_factory=GlimmerChat,
+        args, template_factory=SelectedTemplate, chat_factory=partial(GlimmerChat, default_effort=default_effort),
         worker_env=glimmer.worker_environment(settings),
     )
     hud = app.state.telemetry
@@ -77,11 +85,14 @@ def build_app(model, settings):
 
 if __name__ == "__main__":
     runtime.check_platform()
-    options = cli.parser().parse_args(["serve", *sys.argv[1:]])
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--reasoning-effort", choices=get_args(ReasoningEffort))
+    preset, args = parser.parse_known_args()
+    options = cli.parser().parse_args(["serve", *args])
     settings = load_settings({k: v for k, v in vars(options).items() if k in Settings.model_fields}, options.config)
     model = runtime.resolve_model(Path(settings.model))
     with runtime.bind_server(settings.host, settings.port) as listener:
-        app = build_app(model, settings)
+        app = build_app(model, settings, preset.reasoning_effort)
         server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port))
         try:
             server.run(sockets=[listener])
