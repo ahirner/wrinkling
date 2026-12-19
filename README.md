@@ -177,7 +177,18 @@ The [full suite](results/full.csv) uses the same tasks, order, grading and time 
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `glimmer` | medium | 34/36 | 11/12 | 11/12 | 12/12 | 36.0 min | 58.0 s | 37.6K | 23.1 | 0 | 21.20 GiB |
 
-In the first medium run, Glimmer generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It solved `bird-329`, which requires splitting a list of purchases. It missed `chartqa-23` and `bird-0`. The latter used the stored percentage, which differed from the reference ratio by 3.3 × 10⁻¹⁶. The exact SQL grader counted it as a miss.
+In the first medium run, Glimmer generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It gained two SQL answers over `best` by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). It also solved `bird-329`, which requires splitting a list of purchases.
+
+The two remaining misses are shared with `best`. The scores retain the original grading rules.
+
+- In [`chartqa-23`](bench/tasks/chartqa.json), the smallest green and blue bars are 58 and 24. Glimmer answered 2.42, consistent with 58 ÷ 24. The dataset expects 1.216666667.
+- In [`bird-0`](bench/tasks/bird.json), Glimmer used the stored percentage. It differed from the reference ratio of two counts by 3.3 × 10⁻¹⁶, enough to fail exact comparison.
+
+The [decode probe](results/probe.csv) averages code, SQL and prose throughput. The Muse numbers include both passes at each depth. The first run completed all nine decode samples, then hit Node's five-minute wait for HTTP headers on the fit prompt. The launcher now starts Chat streaming after at most one second of waiting for the worker. The second pass retrieved the phrase with a cold cache.
+
+| Config | Effort | 0K tok/s | 32K tok/s | 96K tok/s | Fit tokens | Prefill tok/s | Needle | Process est. | Metal |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `glimmer` | medium | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | pass | 23.52 GiB | — |
 
 The same prompt used for the fit probe also went through the search bridge at medium effort. Glimmer retrieved the phrase from 126,732 tokens in 9 min 5 s. The longest gap between streaming events was 15.0 s. The next turn reused 126,927 of 126,947 tokens, streamed its first reasoning text after 0.96 s and finished in 43.8 s. The worker footprint estimate reached 23.50 GiB. Muse reports neither a Metal allocation breakdown nor draft acceptance for this export. Its process estimate covers the inference worker and excludes the Python front end and search bridge.
 
