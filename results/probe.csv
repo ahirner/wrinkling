@@ -147,3 +147,12 @@ date,config,args,commit,ctx,mode,depth,kind,effort,prompt_n,cached_n,pp_tps,gen_
 2026-12-08T20-23-45,best,,b583c7f,131072,decode,98304,sql,high,528,97765,217.6,512,22,0.489,,,7.7,16091,10201,2321,1090,2477,
 2026-12-08T20-23-45,best,,b583c7f,131072,decode,98304,prose,high,477,97777,229.9,512,14.6,0.211,,,7.7,16091,10201,2321,1090,2477,
 2026-12-08T20-33-21,metal4-caveling,,3ebe7d1,131072,fit,126606,needle,low,126606,0,456.2,280,19.2,,ok,19.62,19.62,,,,,,
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,0,code,medium,200,0,329.9,512,21.1,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,0,sql,medium,60,149,257.8,512,31.1,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,0,prose,medium,25,149,104.9,512,17.8,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,32768,code,medium,32616,149,344.3,512,12.7,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,32768,sql,medium,60,32714,113.3,512,19.4,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,32768,prose,medium,25,32714,49.7,512,9.7,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,98304,code,medium,65868,32706,244.4,512,18.6,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,98304,sql,medium,60,98523,127,512,19.9,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T13-00-49,glimmer,,8754d3a-dirty,131072,decode,98304,prose,medium,25,98523,54.8,512,12.7,,,,6.82,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x7"
