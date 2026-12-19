@@ -11,9 +11,13 @@ from muse_inference._vendor.llm_server.hud.metrics import Metrics
 from muse_inference.config import Settings, load_settings
 from muse_inference.timings import RequestMetrics, TimingHeaders
 
+from responses import install_responses
+
 
 class GlimmerChat(SelectedTemplateChat):
     async def create(self, req, *, observer=None):
+        if req.model == "local":
+            req.model = self._model_id
         # Anonymous requests discard the generated token IDs. Keep one slot
         # for full-history clients so Muse can reuse assistant and tool turns.
         if req.session_id is None:
@@ -61,7 +65,9 @@ def build_app(model, settings):
         tokenizer = app.state.serving._template._hf
         return {"tokens": tokenizer.encode(content, add_special_tokens=False)}
 
-    return runtime.QueuedRequests(app, settings.concurrency)
+    queued = runtime.QueuedRequests(app, settings.concurrency)
+    install_responses(app, queued.slots, settings.model_id)
+    return queued
 
 
 if __name__ == "__main__":

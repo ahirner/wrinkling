@@ -43,13 +43,11 @@ fi
 base=${BRIDGE_CONFIG:-$HOME/.codex/llama-bridge.config.json}
 [[ -f $base ]] || { echo "no bridge config: $base (set BRIDGE_CONFIG)" >&2; exit 1; }
 bridge_cfg=$logs/bridge.config.json
-upstream=$port
-if [[ $engine == muse-inference ]]; then upstream=$((port + 1)); fi
 node -e 'const [base, upstream] = process.argv.slice(1);
   console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }, null, 2));' \
-  "$base" "http://127.0.0.1:$upstream/v1" >"$bridge_cfg"
+  "$base" "http://127.0.0.1:$port/v1" >"$bridge_cfg"
 
-# Monitor all three processes. Give each a process group so npx and the
+# Monitor both processes. Give each a process group so npx and the
 # native worker stop with the server, including on an early startup failure.
 set -m
 children=()
@@ -64,14 +62,9 @@ trap stop_services EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [[ $engine == muse-inference ]]; then
-  scripts/glimmer/responses.sh "$port" "$upstream" >"$logs/adapter.log" 2>&1 &
-  children+=("$!")
-  echo "Glimmer Responses :$upstream -> Chat :$port, log $logs/adapter.log"
-fi
 npx --yes codex-llama.cpp-bridge@0.0.1 "$bridge_cfg" >"$logs/bridge.log" 2>&1 &
 children+=("$!")
-echo "codex-llama.cpp-bridge -> :$upstream, config $bridge_cfg, log $logs/bridge.log"
+echo "codex-llama.cpp-bridge -> :$port, config $bridge_cfg, log $logs/bridge.log"
 "${cmd[@]}" > >(tee "$logs/server.log") 2>&1 &
 children+=("$!")
 wait -n

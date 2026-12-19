@@ -1,4 +1,4 @@
-# Re-evaluating the LiteLLM derivation can take longer than loading the model.
+# Re-evaluating the pinned derivations can take longer than loading the model.
 glimmer_build() {
   local link=build/glimmer-$1 file=scripts/glimmer/$2.nix
   shift 2
