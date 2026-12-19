@@ -17,3 +17,4 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-19T13-37-34,glimmer,,80e8286-dirty,full,low,complete,36,34,11/12,11/12,12/12,0,0,1248,32.2,121,90879,237299,22717,25.4,,,21.19,4.49,,,,,,0,"Glimmer 1.5 Metal INT4, DFlash2 x7"
 2026-12-19T13-59-06,glimmer,,5333412-dirty,full,low,complete,36,32,11/12,9/12,12/12,0,0,1198.8,30.8,116,90563,220179,21518,25.6,,,21.19,4.49,,,,,,0,"Glimmer 1.5 Metal INT4, DFlash2 x7, repeat"
 2026-12-19T14-25-40,glimmer-llama,,a0b85e4-dirty,full,medium,complete,36,34,11/12,11/12,12/12,0,0,2863.2,69.3,155,108728,485173,40907,19.6,0.453,,22.95,6.68,21527,14225,1761,423,5116,2,"Glimmer 1.5 GGUF INT4 Q4_K, llama.cpp b13504, DFlash2 x7"
+2026-12-19T15-50-01,glimmer-llama,,72ede93-dirty,full,low,complete,36,33,11/12,10/12,12/12,0,0,1625.3,39.6,123,77573,270368,22560,21.5,0.506,,22.62,6.84,21527,14225,1761,423,5116,2,"Glimmer 1.5 GGUF INT4 Q4_K, llama.cpp b13504, DFlash2 x7"
