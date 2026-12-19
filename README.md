@@ -60,7 +60,7 @@ scripts/download.sh glimmer                     # once, 17.95 GB
 PORT=7172 scripts/serve.sh glimmer --search-proxy
 ```
 
-In another terminal, run `codex --profile llama` with the existing Responses profile (`model = "local"`, base URL `http://127.0.0.1:10901/v1`). No `-c` override is needed. The config sets a 131,072-token context. On the `local` alias, the [Responses adapter](scripts/glimmer/responses.py) maps the profile's `high` and `persistent` to the launcher's effort (`medium`). To change it without editing the client, append `--reasoning-effort low` or `--reasoning-effort high` to the server command. The model ID `glimmer_1_5` honors all [native efforts](https://dev.meta.ai/docs/muse-glimmer/settings) directly, including `xhigh`.
+In another terminal, run `codex --profile llama`. Set `model_reasoning_effort = "medium"` in `~/.codex/llama.config.toml` alongside `model = "local"` and the Responses provider at `http://127.0.0.1:10901/v1`. No `-c` override is needed. Glimmer honors the [requested effort](https://dev.meta.ai/docs/muse-glimmer/settings) and defaults to `medium` when omitted. The server config sets a 131,072-token context.
 
 | Port with this command | Endpoint | Client |
 | --- | --- | --- |

@@ -2,10 +2,8 @@ import asyncio
 import json
 import unittest
 from contextlib import aclosing
-from unittest.mock import MagicMock
 
 from responses import chat_chunks, chat_request, response_events, sse
-from serve import GlimmerChat
 
 
 MODEL = "glimmer_1_5"
@@ -42,17 +40,13 @@ class ResponsesTest(unittest.IsolatedAsyncioTestCase):
             if "item_id" in e:
                 self.assertEqual(e["item_id"], output[e["output_index"]]["id"])
         reply = {"type": "function_call_output", "call_id": "search", "output": [{"type": "input_text", "text": "found"}]}
-        assistant, tool = chat_request({"input": [*output, reply]}, MODEL).messages
+        body = {"input": [*output, reply], "model": "local", "reasoning": {"effort": "high", "summary": "auto"}}
+        request = chat_request(body, MODEL)
+        self.assertEqual(request.reasoning_effort, "high")
+        assistant, tool = request.messages
         self.assertEqual(assistant.content, "Looking up.")
         self.assertEqual(assistant.tool_calls[0].id, tool.tool_call_id)
         self.assertEqual(tool.content, "found")
-
-    def test_local_profile_uses_launcher_effort_and_native_model_accepts_overrides(self):
-        server = GlimmerChat(None, MagicMock(), MODEL, default_effort="low")
-        for model, effort, expected in (("local", "high", "low"), ("local", "medium", "medium"), (MODEL, "high", "high")):
-            body = {"input": "Hello", "model": model, "reasoning": {"effort": effort, "summary": "auto"}}
-            request = server._normalize_reasoning(chat_request(body, MODEL))
-            self.assertEqual(request.chat_template_kwargs["reasoning_effort"], expected)
 
     async def test_a_token_limit_and_a_broken_stream_have_distinct_terminal_events(self):
         partial = chunk({"content": "partial"})

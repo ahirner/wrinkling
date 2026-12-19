@@ -60,14 +60,6 @@ def chat_request(body, model_id):
         raise ValueError("Send the full conversation with store: false")
     if (body.get("text") or {}).get("format", {}).get("type", "text") != "text":
         raise ValueError("Glimmer supports text output only")
-    model = body.get("model", model_id)
-    effort = (body.get("reasoning") or {}).get("effort")
-    if model == "local":
-        # The shared Codex profile requests high. Let the server choose the
-        # agent preset for this alias and keep native efforts on the model ID.
-        model = model_id
-        if effort in ("high", "persistent"):
-            effort = None
     tools = []
     for tool in body.get("tools") or []:
         if tool.get("type") != "function":
@@ -75,8 +67,9 @@ def chat_request(body, model_id):
         params = {k: tool[k] for k in ("name", "description", "parameters") if tool.get(k) is not None}
         tools.append({"type": "function", "function": params})
     return ChatCompletionRequest(
-        model=model, messages=chat_messages(body), tools=tools or None, tool_choice=body.get("tool_choice"),
-        reasoning_effort=effort, temperature=body.get("temperature"), top_p=body.get("top_p"),
+        model=body.get("model", model_id), messages=chat_messages(body), tools=tools or None,
+        tool_choice=body.get("tool_choice"), reasoning_effort=(body.get("reasoning") or {}).get("effort"),
+        temperature=body.get("temperature"), top_p=body.get("top_p"),
         top_k=body.get("top_k"), max_tokens=body.get("max_output_tokens"),
         stream=True, stream_options={"include_usage": True},
     )
