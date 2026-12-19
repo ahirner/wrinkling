@@ -60,6 +60,8 @@ scripts/download.sh glimmer                     # once, 17.95 GB
 PORT=7172 scripts/serve.sh glimmer --search-proxy
 ```
 
+At startup, `invalid perl operator: (?!` followed by `Creating PCRE2 regex` is expected. [RE2](https://github.com/google/re2/wiki/Syntax) cannot compile the tokenizer's negative lookahead, so the [tokenizer switches to PCRE2](https://github.com/meta-pytorch/tokenizers/blob/2ebe16289ac11e173f9be2c40587fb819d4b1580/src/regex_lookahead.cpp#L20-L32). Look for `Application startup complete` or check `curl -fsS http://127.0.0.1:7172/health`.
+
 In another terminal, run `codex --profile llama`. The profile in `~/.codex/llama.config.toml` uses `model = "local"`, `model_reasoning_effort = "medium"` and a Responses provider at `http://127.0.0.1:10901/v1`. No `-c` override is needed. Glimmer honors the [requested effort](https://dev.meta.ai/docs/muse-glimmer/settings) and defaults to `medium` when omitted. The server config sets a 131,072-token context.
 
 | Port with this command | Endpoint | Client |
