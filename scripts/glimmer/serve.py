@@ -13,6 +13,13 @@ from muse_inference.timings import RequestMetrics, TimingHeaders
 
 
 class GlimmerChat(SelectedTemplateChat):
+    async def create(self, req, *, observer=None):
+        # Anonymous requests discard the generated token IDs. Keep one slot
+        # for full-history clients so Muse can reuse assistant and tool turns.
+        if req.session_id is None:
+            req.session_id = "local"
+        return await super().create(req, observer=observer)
+
     def _normalize_reasoning(self, req):
         req = super()._normalize_reasoning(req)
         req.chat_template_kwargs.setdefault("reasoning_effort", "medium")
@@ -40,7 +47,7 @@ class GlimmerChat(SelectedTemplateChat):
 
 def build_app(model, settings):
     options = glimmer.server_options(model, settings)
-    args = serve_batching._parse_args([*options, "--api-dialect", "openai"])
+    args = serve_batching._parse_args([*options, "--api-dialect", "openai", "--evict-idle-sessions"])
     app = serve_batching.build_app_from_args(
         args, template_factory=SelectedTemplate, chat_factory=GlimmerChat,
         worker_env=glimmer.worker_environment(settings),
