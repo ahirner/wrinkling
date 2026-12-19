@@ -201,6 +201,12 @@ The [decode probe](results/probe.csv) averages code, SQL and prose throughput. T
 
 Both fit requests used low effort with zero cached tokens. Prefilling 126,732 tokens took 8.4 minutes on Muse and 14.3 on llama.cpp. At 0K, 32K and 96K, llama.cpp accepted 34%, 34% and 36% of draft tokens respectively.
 
+Seven DFlash2 proposals gave the highest average short-context throughput on Muse. Each setting below ran the same three prompts twice at medium effort, with 512 generated tokens per sample. To repeat a setting, use `npm run probe -- --config glimmer --mode decode --depths 0,0 --effort medium --args="--dflash-n-draft 3"`. Use `--args="--no-dflash"` to disable drafting.
+
+| Proposals | Off | 3 | 7 | 11 | 15 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mean tok/s | 9.8 | 16.0 | **20.6** | 16.0 | 18.8 |
+
 The same prompt used for the fit probe also went through the search bridge at medium effort. Glimmer retrieved the phrase from 126,732 tokens in 9 min 5 s. The longest gap between streaming events was 15.0 s. The next turn reused 126,927 of 126,947 tokens, streamed its first reasoning text after 0.96 s and finished in 43.8 s. The worker footprint estimate reached 23.50 GiB. Muse reports neither a Metal allocation breakdown nor draft acceptance for this export. Its process estimate covers the inference worker and excludes the Python front end and search bridge.
 
 ## Benchmark results
