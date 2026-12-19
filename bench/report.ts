@@ -43,11 +43,11 @@ if (which === 'probe') {
     .map((r) => ({ r, rankS: penalizedSeconds(Number(r.total_s), Number(r.correct), topCorrect) }))
     .sort((a, b) => a.rankS - b.rankS);
   console.log(table(
-    ['date', 'config', 'status', 'pass', 'ranked min', ...kinds, 'vision', 'total s', 'median s', 'gen tok', 'tok/s', 'acc', 'Metal MiB', 'note'],
-    ['---', '---', '---', '---:', '---:', ...kinds.map(() => '---'), '---', '---:', '---:', '---:', '---:', '---:', '---:', '---'],
+    ['date', 'config', 'effort', 'status', 'pass', 'ranked min', ...kinds, 'vision', 'timeouts', 'total s', 'median s', 'gen tok', 'tok/s', 'acc', 'process GiB (est.)', 'Metal MiB', 'note'],
+    ['---', '---', '---', '---', '---:', '---:', ...kinds.map(() => '---'), '---', ...Array(8).fill('---:'), '---'],
     ranked.map(({ r, rankS }) => [
-      r.date.slice(0, 16), label(r), r.status, `${r.correct}/${r.tasks}`, fmt(rankS / 60), ...kinds.map((k) => r[k]), r.vision,
-      r.total_s, r.median_s, r.gen_tok, r.gen_tps, r.draft_acc, r.mtl_used_mib, r.note,
+      r.date.slice(0, 16), label(r), r.effort, r.status, `${r.correct}/${r.tasks}`, fmt(rankS / 60), ...kinds.map((k) => r[k]), r.vision,
+      r.timeouts, r.total_s, r.median_s, r.gen_tok, r.gen_tps, r.draft_acc, r.footprint_est_gib, r.mtl_used_mib, r.note,
     ]),
   ));
 }
