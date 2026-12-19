@@ -2,7 +2,9 @@
 
 Local Inkling-2-Mini and [Muse Glimmer 1.5](#muse-glimmer-15) servers, paired with a code-mode agent and a 36-task evaluation suite tuned for time-to-answer on a 48 GB Apple M5 Pro.
 
-**Selected configuration (`best`):** Caveling-2-Mini GSQ-RCO `IQ3_S` with the BF16 vision projector (`mmproj`) and DSpark `Q8_0` speculative drafter, configured for 128K context and `q8_0` KV cache on `llama.cpp` b13065 with [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
+**Muse Glimmer 1.5** scored [34/36 in 36.0 minutes](#glimmer-benchmarks) at medium effort. Run `PORT=7172 scripts/serve.sh glimmer --search-proxy` with the [local Codex profile](#muse-glimmer-15).
+
+**Inkling preset (`best`)** uses Caveling-2-Mini GSQ-RCO `IQ3_S` with the BF16 vision projector (`mmproj`) and DSpark `Q8_0` speculative drafter, configured for 128K context and `q8_0` KV cache on `llama.cpp` b13065 with [PR #32808](https://github.com/ggml-org/llama.cpp/pull/32808).
 
 - **Benchmark:** 32/36 tasks in 47.3 min (median 47.9 s/task, zero timeouts). Caveling wins by generating 37% fewer tokens than candidate A at the same decode speed. The DSpark drafter is roughly neutral: its decode rate is 4% lower, and the wall-clock difference is within run-to-run variance.
 - **Context:** 128K configured. A 126.6K-token prompt prefilled in 7.7 min (275.3 tok/s), retrieved a mid-context test phrase, and decoded at 15.6 tok/s at that depth, against 30.4 tok/s at depth 0 with the same drafter.
@@ -136,7 +138,7 @@ scripts/validate-patch.sh <patched-bin-dir>
 
 ## Selection criteria
 
-Target platform: Apple MacBook Pro M5 Pro (48 GB unified memory) running `llama.cpp` on Metal with vision and a speculative drafter. Criteria in priority order:
+The target is a MacBook Pro M5 Pro with 48 GB unified memory, Metal inference, vision and a speculative drafter. The selection criteria apply in order.
 
 1. **Hard resource bounds:** >100K usable context and <28 GB Metal memory.
 2. **Ranked time-to-answer:** total wall-clock time across the benchmark suite (12 ChartQA-human, 12 BIRD mini-dev (SQLite), and 12 Aider-polyglot JS tasks executed through the code-mode harness), plus 10 min, the longest per-task cap, for every task solved fewer than the top-scoring configuration. A configuration must save more than 10 min per lost task to outrank a better solver. `node bench/report.ts full` sorts runs by it.
@@ -154,6 +156,30 @@ All evaluated variants share the `inkling2_loop` architecture: 26.07B parameters
 - **Shared auxiliary weights:** Caveling fine-tuned only the 168 attention projections and reports ~40% fewer reasoning tokens at matched accuracy (effort `xhigh`). The source weights of the vision projector and of the DSpark drafter (`mtp.safetensors`) are byte-identical between Inkling-2-Mini and Caveling-2-Mini. The GGUF conversions differ by repository, so `best` pairs DASLab's `mmproj` (642 MB) with Caveling's `Q8_0` drafter (404 MB).
 - **No rflx-infer:** Reflexivity's inference engine is not public (`research-reflexivity/inference-systems` holds only the paper), and their blog's claim that `llama.cpp` disables speculative decoding on Inkling 2 is outdated.
 - **Native DSpark support:** mainline `llama.cpp` (since about b12720) runs DSpark speculative decoding on Inkling-2-Mini via `--spec-type draft-dspark` with recurrent-state checkpoint rollback. Both DASLab's and Caveling's `Q8_0` drafters load directly on b13065. If another build rejects a drafter over padded vs unpadded `markov_w1` layout ([llama.cpp #33091](https://github.com/ggml-org/llama.cpp/issues/33091)), substitute an alternate drafter GGUF via `scripts/download.sh fallback-drafters`.
+
+The historical Inkling tables below use their original best score of 32. The report recalculates the penalty using the highest score among the displayed runs.
+
+## Glimmer benchmarks
+
+After [preparing the suite](#benchmark-suite), stop any other model server to keep the GPU free. These commands start a managed server for each run. Substitute `glimmer-llama` for the GGUF comparison.
+
+```sh
+npm run smoke -- --config glimmer
+npm run full -- --config glimmer
+npm run probe -- --config glimmer --note Glimmer
+node bench/report.ts full
+node bench/report.ts probe --note Glimmer
+```
+
+The [full suite](results/full.csv) uses the same tasks, order, grading and time limits as Inkling (3 min for ChartQA, 6 for BIRD and 10 for Aider). Both Glimmer engines use a single 131,072-token slot, vision, seven DFlash2 proposals and [Meta's sampling settings](https://dev.meta.ai/docs/muse-glimmer/settings). The harness sends the measured effort directly to Chat Completions. Use `--effort low` or `--effort high` to change it.
+
+| Config | Effort | Score | ChartQA | BIRD | Aider | Total | Median/task | Generated | Gen tok/s | Timeouts | Process est. |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `glimmer` | medium | 34/36 | 11/12 | 11/12 | 12/12 | 36.0 min | 58.0 s | 37.6K | 23.1 | 0 | 21.20 GiB |
+
+In the first medium run, Glimmer generated about half as many tokens as Inkling `best` (37.6K vs 75.6K) and reused 80% of prompt tokens. It solved `bird-329`, which requires splitting a list of purchases. It missed `chartqa-23` and `bird-0`. The latter used the stored percentage, which differed from the reference ratio by 3.3 × 10⁻¹⁶. The exact SQL grader counted it as a miss.
+
+The same prompt used for the fit probe also went through the search bridge at medium effort. Glimmer retrieved the phrase from 126,732 tokens in 9 min 5 s. The longest gap between streaming events was 15.0 s. The next turn reused 126,927 of 126,947 tokens, streamed its first reasoning text after 0.96 s and finished in 43.8 s. The worker footprint estimate reached 23.50 GiB. Muse reports neither a Metal allocation breakdown nor draft acceptance for this export. Its process estimate covers the inference worker and excludes the Python front end and search bridge.
 
 ## Benchmark results
 
