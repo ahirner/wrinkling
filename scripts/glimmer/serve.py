@@ -33,7 +33,8 @@ class GlimmerChat(SelectedTemplateChat):
         return req
 
     async def _stream_final_chunks(self, req, stats, *args, **kwargs):
-        # rc6 only returns timing headers on non-streaming requests.
+        # rc6 only returns timing headers on non-streaming requests. Include the
+        # worker's measurements on the finish event, as in llama-server.
         async for chunk in super()._stream_final_chunks(req, stats, *args, **kwargs):
             event = json.loads(chunk.removeprefix("data: "))
             if event["choices"][0].get("finish_reason"):
