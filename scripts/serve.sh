@@ -5,7 +5,7 @@
 #   --search-proxy also runs codex-llama.cpp-bridge in front of the server, so Codex can use it over the Responses API
 #   with its web search mapped to an MCP search tool. The bridge reads BRIDGE_CONFIG with `upstream` pointed at this server.
 # Env: LLAMA_SERVER (binary, default: llama-server on PATH), PYTHON (default .venv/bin/python), PORT (default 8080),
-#   BRIDGE_CONFIG (default ~/.codex/llama-bridge.config.json)
+#   BRIDGE_CONFIG (default runs/bridge.config.json)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name=${1:?usage: serve.sh <config-name> [--search-proxy] [extra args]}; shift
@@ -39,12 +39,11 @@ if ! $search_proxy; then
   exec "${cmd[@]}" > >(tee "$logs/server.log") 2>&1
 fi
 
-base=${BRIDGE_CONFIG:-$HOME/.codex/llama-bridge.config.json}
-[[ -f $base ]] || { echo "no bridge config: $base (set BRIDGE_CONFIG)" >&2; exit 1; }
-bridge_cfg=$logs/bridge.config.json
-node -e 'const [base, upstream] = process.argv.slice(1);
-  console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }, null, 2));' \
-  "$base" "http://127.0.0.1:$port/v1" >"$bridge_cfg"
+base=${BRIDGE_CONFIG:-runs/bridge.config.json}
+[[ -f $base ]] || { echo "set BRIDGE_CONFIG or provide runs/bridge.config.json" >&2; exit 1; }
+bridge_config=$(node -e 'const [base, upstream] = process.argv.slice(1);
+  console.log(JSON.stringify({ ...JSON.parse(require("fs").readFileSync(base, "utf8")), upstream }));' \
+  "$base" "http://127.0.0.1:$port/v1")
 
 # Monitor both processes. Give each a process group so npx and the
 # native worker stop with the server, including on an early startup failure.
@@ -61,9 +60,9 @@ trap stop_services EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-npx --yes codex-llama.cpp-bridge@0.0.1 "$bridge_cfg" >"$logs/bridge.log" 2>&1 &
+npx --yes codex-llama.cpp-bridge@0.0.1 /dev/stdin <<<"$bridge_config" >"$logs/bridge.log" 2>&1 &
 children+=("$!")
-echo "codex-llama.cpp-bridge -> :$port, config $bridge_cfg, log $logs/bridge.log"
+echo "codex-llama.cpp-bridge -> :$port, log $logs/bridge.log"
 "${cmd[@]}" > >(tee "$logs/server.log") 2>&1 &
 children+=("$!")
 wait -n
