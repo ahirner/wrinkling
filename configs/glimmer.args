@@ -1,0 +1,9 @@
+# Muse Glimmer 1.5 30B, ExecuTorch Metal INT4 with vision and embedded DFlash2.
+--engine muse-inference
+--model models/meta-models__Muse-Glimmer-1.5-30B-ExecuTorch/metal-int4-text-vision/model.pte
+--host 127.0.0.1
+--context 131072
+--concurrency 1
+--prefix-cache-entries 1
+--dflash
+--dflash-n-draft 7

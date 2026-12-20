@@ -1,6 +1,18 @@
-// Streaming client for llama-server's OpenAI-compatible chat endpoint.
+// Streaming client for OpenAI-compatible chat endpoints.
 // Streaming also avoids fetch's 300 s headers timeout: llama-server sends headers at once and
 // SSE keepalives during long prefills.
+
+export const INKLING = { effort: 'high', sampling: { temperature: 1, top_p: 1, top_k: 0, min_p: 0 } };
+const GLIMMER = { effort: 'medium', sampling: { temperature: 1, top_p: 0.95, top_k: 64 } };
+export type Sampling = typeof INKLING.sampling | typeof GLIMMER.sampling;
+
+/** Resolve the single served model once per run. Older chat-only endpoints used Inkling settings. */
+export async function chatDefaults(baseUrl: string) {
+  const res = await fetch(`${baseUrl}/v1/models`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) return INKLING;
+  const models = await res.json() as { data?: { id: string }[] };
+  return models.data?.[0]?.id === 'glimmer_1_5' ? GLIMMER : INKLING;
+}
 
 export interface ToolCall { id?: string; name: string; args: string }
 

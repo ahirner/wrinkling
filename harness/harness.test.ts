@@ -5,18 +5,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { runAgent } from './agent.ts';
-import { InterruptedStream, streamChat } from './llm.ts';
+import { chatDefaults, InterruptedStream, streamChat } from './llm.ts';
 import { createSandbox, fsHost } from './sandbox.ts';
 
 /** A chat endpoint stub; `respond` writes the SSE body of each request. */
-async function stubServer(respond: (res: ServerResponse, n: number) => void) {
+async function stubServer(respond: (res: ServerResponse, n: number, body: any) => void, model = 'inkling') {
   let n = 0;
-  const server = createServer((req, res) => {
-    req.resume();
-    req.on('end', () => {
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      respond(res, n++);
-    });
+  const server = createServer(async (req, res) => {
+    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: model }] }));
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    respond(res, n++, JSON.parse(body));
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   after(() => { server.closeAllConnections(); server.close(); });
@@ -50,6 +50,25 @@ test('a stream counts as complete only with a terminal event', async () => {
   });
   await assert.rejects(streamChat(url, {}), (e) => e instanceof InterruptedStream && !e.aborted && e.partial.content === 'partial');
   assert.equal((await streamChat(url, {})).content, 'partial');
+});
+
+test('Glimmer receives its sampling settings, the effort override and the image signature despite a misleading extension', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'chart-'));
+  const chart = path.join(root, 'chart.png');
+  await writeFile(chart, Buffer.from('ffd8ffe0', 'hex'));
+  const url = await stubServer((res, _, body) => {
+    assert.equal(body.messages[1].content[0].image_url.url, 'data:image/jpeg;base64,/9j/4A==');
+    assert.equal(body.reasoning_effort, 'low');
+    assert.equal(body.top_p, 0.95);
+    assert.equal(body.top_k, 64);
+    assert.ok(!('min_p' in body));
+    sse(res, delta({ content: 'ok' }, 'stop'));
+    res.end();
+  }, 'glimmer_1_5');
+  const defaults = await chatDefaults(url);
+  assert.equal(defaults.effort, 'medium');
+  const result = await runAgent({ baseUrl: url, prompt: 'read', images: [chart], hostFunctions: {}, apiDoc: '', ...defaults, effort: 'low' });
+  assert.equal(result.answer, 'ok');
 });
 
 test('the task deadline bounds tool calls and cut-off turns', async () => {

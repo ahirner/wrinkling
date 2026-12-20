@@ -4,7 +4,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { InterruptedStream, streamChat } from './llm.ts';
+import { chatDefaults, INKLING, InterruptedStream, type Sampling, streamChat } from './llm.ts';
 import { createSandbox, FS_DOC, fsHost, type HostFns } from './sandbox.ts';
 
 export const SYSTEM_PROMPT = [
@@ -69,6 +69,7 @@ export interface AgentOptions {
   apiDoc: string;
   system?: string;
   effort?: string;
+  sampling?: Sampling;
   maxTurns?: number;
   timeMs?: number;
   maxTokensPerTurn?: number;
@@ -81,14 +82,19 @@ type Msg = Record<string, any>;
 
 const truncate = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n * 0.7)}\n…[${s.length - n} chars truncated]…\n${s.slice(-n * 0.3)}`);
 
-const mime = (f: string) => ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' })[path.extname(f).toLowerCase()] ?? 'application/octet-stream';
+function mime(file: string, bytes: Buffer) {
+  // ChartQA includes JPEGs named *.png. Muse checks the signature against the data URL.
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  return ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' })[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
 
 async function userMessage(prompt: string, images: string[] = []): Promise<Msg> {
   if (!images.length) return { role: 'user', content: prompt };
   const parts: any[] = [];
   for (const f of images) {
-    const b64 = (await readFile(f)).toString('base64');
-    parts.push({ type: 'image_url', image_url: { url: `data:${mime(f)};base64,${b64}` } });
+    const bytes = await readFile(f);
+    parts.push({ type: 'image_url', image_url: { url: `data:${mime(f, bytes)};base64,${bytes.toString('base64')}` } });
   }
   parts.push({ type: 'text', text: prompt });
   return { role: 'user', content: parts };
@@ -98,6 +104,7 @@ class DeadlineExceeded extends Error {}
 
 export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   const baseUrl = o.baseUrl ?? 'http://127.0.0.1:8080';
+  const { effort = INKLING.effort, sampling = INKLING.sampling } = o;
   const maxTurns = o.maxTurns ?? 25;
   const timeMs = o.timeMs ?? 10 * 60_000;
   const resultChars = o.toolResultChars ?? 8000;
@@ -116,7 +123,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
   };
   if (o.transcriptPath) {
     await mkdir(path.dirname(o.transcriptPath), { recursive: true });
-    await record({ type: 'start', system: messages[0].content, prompt: o.prompt, images: o.images ?? [], effort: o.effort ?? 'high', tools });
+    await record({ type: 'start', system: messages[0].content, prompt: o.prompt, images: o.images ?? [], effort, sampling, tools });
   }
   let answer = '';
   let finish: AgentFinish = 'max_turns';
@@ -130,8 +137,8 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
           messages,
           tools,
           tool_choice: 'auto', // "required" loops forever on Inkling 2 (llama.cpp #33667)
-          reasoning_effort: o.effort ?? 'high',
-          temperature: 1.0, top_p: 1.0, top_k: 0, min_p: 0.0,
+          reasoning_effort: effort,
+          ...sampling,
           max_tokens: o.maxTokensPerTurn ?? 32768,
         }, ctrl.signal);
       } catch (e) {
@@ -221,7 +228,7 @@ if (import.meta.main) {
     options: {
       workspace: { type: 'string', short: 'w', default: '.' },
       image: { type: 'string', short: 'i', multiple: true },
-      effort: { type: 'string', short: 'e', default: 'high' },
+      effort: { type: 'string', short: 'e' },
       url: { type: 'string', default: process.env.LLAMA_URL ?? 'http://127.0.0.1:8080' },
       'max-turns': { type: 'string', default: '25' },
       'timeout-s': { type: 'string', default: '1800' },
@@ -231,8 +238,9 @@ if (import.meta.main) {
   const prompt = positionals.join(' ') || (await new Response(process.stdin as any).text());
   if (!prompt.trim()) { console.error('usage: node harness/agent.ts [-w dir] [-i image]... [-e effort] "prompt"'); process.exit(2); }
   const transcript = values.transcript ?? `runs/agent/${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`;
+  const { effort, sampling } = await chatDefaults(values.url!);
   const res = await runAgent({
-    baseUrl: values.url, prompt, images: values.image, effort: values.effort,
+    baseUrl: values.url, prompt, images: values.image, effort: values.effort ?? effort, sampling,
     hostFunctions: { fs: fsHost(values.workspace!) }, apiDoc: FS_DOC,
     maxTurns: Number(values['max-turns']), timeMs: Number(values['timeout-s']) * 1000,
     transcriptPath: transcript, log: (l) => console.error(l),
