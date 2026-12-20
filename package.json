@@ -2,7 +2,7 @@
   "name": "wrinkling",
   "private": true,
   "type": "module",
-  "description": "Optimal Inkling-2-Mini on llama.cpp (Metal) + minimal code-mode agent harness + bench",
+  "description": "Local inference, a code-mode agent and benchmarks for Muse Glimmer 1.5 and Inkling-2-Mini on Apple silicon",
   "engines": {
     "node": ">=24.2"
   },
