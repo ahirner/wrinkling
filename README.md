@@ -25,7 +25,7 @@ scripts/download.sh   # downloads the ~12.7 GB (11.8 GiB) needed by the best con
 npm install           # installs the harness's only dependency: run (QuickJS sandbox)
 ```
 
-`scripts/download.sh` accepts `best` (default), `core` (all three Inkling candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, `small`, `glimmer` or `glimmer-llama`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
+`scripts/download.sh` accepts `best` (default), `core` (all three Inkling candidates), `metal4` (inputs of the [inkling-metal4 experiments](#inkling-metal4-experiments)), `fallback-drafters`, `small` or `glimmer`. It downloads at pinned repository revisions and checks every file against `scripts/models.sha256`.
 
 ## Serving
 
@@ -53,7 +53,7 @@ For Inkling, the OpenAI-compatible API at `http://127.0.0.1:8080/v1` uses the fo
 
 ## Muse Glimmer 1.5
 
-On Apple silicon with macOS 26.2 or later, use [Muse Inference](https://dev.meta.ai/docs/muse-glimmer/muse-inference) with the [30B Metal INT4 vision export](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch). This path needs Nix, uv, and the Hugging Face CLI for the initial download. The search proxy also needs Node.js, npm and Bash 4.3 or later. It uses the same bridge config as `best`.
+On Apple silicon with macOS 26.2 or later, use [Muse Inference](https://dev.meta.ai/docs/muse-glimmer/muse-inference) with the [30B Metal INT4 vision export](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch). The launcher needs uv. The initial download uses the Hugging Face CLI at `.venv/bin/hf`. The search proxy also needs Node.js, npm and Bash 4.3 or later. It uses the same bridge config as `best`.
 
 ```sh
 scripts/download.sh glimmer                     # once, 17.95 GB
@@ -73,14 +73,7 @@ Omit `--search-proxy` for direct access alone. The local Responses subset suppor
 
 Use `stream: true` for long prompts. The input and requested output share the 131,072-token context. Chat Completions sends keepalives during prefill. Responses sends `response.in_progress` and separate reasoning and message events. The bridge can buffer assistant messages while it determines their phase.
 
-The launcher pins [Muse Inference 0.1.0rc6](https://pypi.org/project/muse-inference/0.1.0rc6/) under `build/glimmer` with Nix Python 3.13. It loads `model.pte` and `pos_embed.bin`, uses seven DFlash2 proposals, and retains one session for replaying generated tokens on follow-up turns. A different session can evict an idle one. The server and harness use temperature 1, top-p 0.95 and top-k 64. Chat finish events carry worker timings. Logs are in `runs/glimmer/{server,bridge}.log`. The adapter tests run with `build/glimmer/bin/python -B scripts/glimmer/test_responses.py` after the first launch.
-
-`glimmer-llama` uses [Meta's GGUFs](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) and a separate [llama.cpp b13504](https://github.com/ggml-org/llama.cpp/releases/tag/b13504) Nix build. The Inkling build predates [Glimmer 1.5 vision support](https://github.com/ggml-org/llama.cpp/pull/35153). Stop the first server before switching. The optional search bridge goes directly to llama.cpp and forwards the client's effort.
-
-```sh
-scripts/download.sh glimmer-llama               # once, 19.23 GB
-PORT=7172 scripts/serve.sh glimmer-llama --search-proxy
-```
+The launcher uses uv to install [Muse Inference 0.1.0rc6](https://pypi.org/project/muse-inference/0.1.0rc6/) in a Python 3.13 environment under `build/muse-inference`. It loads `model.pte` and `pos_embed.bin`, uses seven DFlash2 proposals, and retains one session for replaying generated tokens on follow-up turns. A different session can evict an idle one. The server and harness use temperature 1, top-p 0.95 and top-k 64. Chat finish events carry worker timings. Logs are in `runs/glimmer/{server,bridge}.log`. The adapter tests run with `build/muse-inference/bin/python -B scripts/glimmer/test_responses.py` after the first launch.
 
 ## Code-mode agent
 
@@ -126,9 +119,9 @@ scripts/validate-patch.sh <patched-bin-dir>
 
 | Path | Role |
 | --- | --- |
-| `scripts/download.sh` | Downloads the pinned GGUF or ExecuTorch files into `models/` via `.venv/bin/hf` and checks `scripts/models.sha256` |
-| `scripts/serve.sh` | Launches the engine in `configs/<name>.args` (default `llama-server`), optionally behind codex-llama.cpp-bridge (`--search-proxy`) |
-| `scripts/glimmer/` | Muse Inference server, Responses adapter and pinned Nix builds for Glimmer |
+| `scripts/download.sh` | Downloads pinned model files into `models/` via `.venv/bin/hf` and checks `scripts/models.sha256` |
+| `scripts/serve.sh` | Launches the engine in `configs/<name>.args`, optionally behind codex-llama.cpp-bridge (`--search-proxy`) |
+| `scripts/glimmer/` | Muse Inference launcher and Responses adapter for Glimmer |
 | `scripts/metal4-weights.sh`, `scripts/gguf-retype.ts` | Build inkling-metal4 weights from an Inkling-2-Mini GGUF: NVFP4 experts with per-expert scales and `Q4_0` or `Q8_0` loop controllers, then the engine's `quantize_models.sh` (attention, loop and head types via `ATTN_TYPE`, `LOOP_TYPE`, `OUTPUT_TYPE`) |
 | `bench/replay.ts`, `scripts/replay-tokens.py`, `tools/llama-score.cpp` | Teacher-forced replay of recorded runs: chat rendering and tokenization (the engine's template and tokenizer, identical to `llama.cpp`'s for text), `llama.cpp` scorer (`scripts/build-llama-score.sh`) |
 | `scripts/kld-baseline.sh` | Rebuilds the KLD corpus and the stock logits that `validate-patch.sh` compares against |
@@ -165,7 +158,7 @@ The historical Inkling tables below use their original best score of 32. The rep
 
 ## Glimmer benchmarks
 
-After [preparing the suite](#benchmark-suite), stop any other model server to keep the GPU free. These commands start a managed server for each run. Substitute `glimmer-llama` for the GGUF comparison.
+After [preparing the suite](#benchmark-suite), stop any other model server to keep the GPU free. These commands start a managed server for each run.
 
 ```sh
 npm run smoke -- --config glimmer
@@ -175,37 +168,30 @@ node bench/report.ts full
 node bench/report.ts probe --note Glimmer
 ```
 
-The [full suite](results/full.csv) uses the same tasks, order, grading and time limits as Inkling (3 min for ChartQA, 6 for BIRD and 10 for Aider). Both Glimmer engines use a single 131,072-token slot, vision, seven DFlash2 proposals and [Meta's sampling settings](https://dev.meta.ai/docs/muse-glimmer/settings). The harness sends the measured effort directly to Chat Completions. Use `--effort low` or `--effort high` to change it.
+The [full suite](results/full.csv) uses the same tasks, order, grading and time limits as Inkling (3 min for ChartQA, 6 for BIRD and 10 for Aider). Glimmer uses a single 131,072-token slot, vision, seven DFlash2 proposals and [Meta's sampling settings](https://dev.meta.ai/docs/muse-glimmer/settings). The harness sends the measured effort directly to Chat Completions. Use `--effort low` or `--effort high` to change it.
 
-| Config | Effort | Score | Ranked min | ChartQA | BIRD | Aider | Min | Median s/task | Generated | Gen tok/s | Timeouts | Process GiB (est.) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `glimmer` | low | 34/36 | 20.8 | 11/12 | 11/12 | 12/12 | 20.8 | 32.2 | 22.7K | 25.4 | 0 | 21.19 |
-| `glimmer` | low | 33/36 | 31.9 | 11/12 | 10/12 | 12/12 | 21.9 | 33.1 | 23.0K | 25.2 | 0 | 21.20 |
-| `glimmer` | medium | 34/36 | 36.0 | 11/12 | 11/12 | 12/12 | 36.0 | 58.0 | 37.6K | 23.1 | 0 | 21.20 |
-| `glimmer` | medium | 34/36 | 37.0 | 11/12 | 11/12 | 12/12 | 37.0 | 53.6 | 38.6K | 23.1 | 0 | 21.25 |
-| `glimmer-llama` | low | 33/36 | 37.1 | 11/12 | 10/12 | 12/12 | 27.1 | 39.6 | 22.6K | 21.5 | 0 | 22.62 |
-| `glimmer` | medium | 34/36 | 38.8 | 11/12 | 11/12 | 12/12 | 38.8 | 56.6 | 39.5K | 23.3 | 0 | 21.21 |
-| `glimmer` | low | 32/36 | 40.0 | 11/12 | 9/12 | 12/12 | 20.0 | 30.8 | 21.5K | 25.6 | 0 | 21.19 |
-| `glimmer-llama` | medium | 34/36 | 47.7 | 11/12 | 11/12 | 12/12 | 47.7 | 69.3 | 40.9K | 19.6 | 0 | 22.95 |
-| `glimmer` | high | 34/36 | 62.2 | 11/12 | 11/12 | 12/12 | 62.2 | 91.2 | 68.4K | 21.7 | 0 | 21.17 |
+| Effort | Score | Ranked min | ChartQA | BIRD | Aider | Min | Median s/task | Generated | Gen tok/s | Timeouts | Process GiB (est.) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| low | 34/36 | 20.8 | 11/12 | 11/12 | 12/12 | 20.8 | 32.2 | 22.7K | 25.4 | 0 | 21.19 |
+| low | 33/36 | 31.9 | 11/12 | 10/12 | 12/12 | 21.9 | 33.1 | 23.0K | 25.2 | 0 | 21.20 |
+| medium | 34/36 | 36.0 | 11/12 | 11/12 | 12/12 | 36.0 | 58.0 | 37.6K | 23.1 | 0 | 21.20 |
+| medium | 34/36 | 37.0 | 11/12 | 11/12 | 12/12 | 37.0 | 53.6 | 38.6K | 23.1 | 0 | 21.25 |
+| medium | 34/36 | 38.8 | 11/12 | 11/12 | 12/12 | 38.8 | 56.6 | 39.5K | 23.3 | 0 | 21.21 |
+| low | 32/36 | 40.0 | 11/12 | 9/12 | 12/12 | 20.0 | 30.8 | 21.5K | 25.6 | 0 | 21.19 |
+| high | 34/36 | 62.2 | 11/12 | 11/12 | 12/12 | 62.2 | 91.2 | 68.4K | 21.7 | 0 | 21.17 |
 
-**Use medium for consistent results.** Muse passed the same 34 tasks three times, averaging 37.3 minutes. High matched that score in 62.2 minutes. The GGUF run at medium took 47.7 minutes, accepted 45.3% of proposed tokens and used 21,527 MiB of Metal memory.
+**Use medium for consistent results.** Muse passed the same 34 tasks three times, averaging 37.3 minutes. High matched that score in 62.2 minutes.
 
-**Low wins on ranked time.** It averaged 33/36 in 20.9 minutes on Muse, or 30.9 minutes with the miss penalty. SQL was the only source of variation. One run left a newline in `bird-52` and two returned extra columns in `bird-474`. All nine Glimmer runs passed every coding task and solved `bird-329`, which requires splitting a list of purchases.
+**Low wins on ranked time.** It averaged 33/36 in 20.9 minutes on Muse, or 30.9 minutes with the miss penalty. SQL was the only source of variation. One run left a newline in `bird-52` and two returned extra columns in `bird-474`. All seven Glimmer runs passed every coding task and solved `bird-329`, which requires splitting a list of purchases.
 
 At medium effort, Muse generated about half as many tokens as Inkling `best` (38.6K on average vs 75.6K). It gained two SQL answers by returning the card text on one line (`bird-52`) and finding all 102 banned cards in the requested format (`bird-61`). Both models missed the following tasks under the original grading rules.
 
 - In [`chartqa-23`](bench/tasks/chartqa.json), the smallest green and blue bars are 58 and 24. Glimmer answered 2.42, consistent with 58 ÷ 24. The dataset expects 1.216666667.
 - In [`bird-0`](bench/tasks/bird.json), Glimmer used the stored percentage. It differed from the reference ratio of two counts by 3.3 × 10⁻¹⁶, enough to fail exact comparison.
 
-The [decode probe](results/probe.csv) averages code, SQL and prose throughput. The Muse numbers include both passes at each depth. The first run completed all nine decode samples, then hit Node's five-minute wait for HTTP headers on the fit prompt. The launcher now starts Chat streaming after at most one second of waiting for the worker. The second pass retrieved the phrase with a cold cache.
+The [decode probe](results/probe.csv) averaged **20.6, 15.4 and 16.5 tok/s** at 0K, 32K and 96K context respectively. Each average covers two passes over the code, SQL and prose prompts at medium effort.
 
-| Config | Decode effort | 0K tok/s | 32K tok/s | 96K tok/s | Fit tokens | Prefill tok/s | Needle | Process est. | Metal |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| `glimmer` | medium | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | pass | 23.52 GiB | — |
-| `glimmer-llama` | medium | 16.4 | 14.4 | 11.2 | 126,732 | 147.5 | pass | 20.70 GiB | 21,526 MiB |
-
-Both fit requests used low effort with zero cached tokens. Prefilling 126,732 tokens took 8.4 minutes on Muse and 14.3 on llama.cpp. At 0K, 32K and 96K, llama.cpp accepted 34%, 34% and 36% of draft tokens respectively.
+The first pass finished all nine decode samples, then hit Node's five-minute wait for HTTP headers on the fit prompt. The launcher now starts Chat streaming after at most one second of waiting for the worker. On the second pass, Glimmer prefilled 126,732 tokens from a cold cache in 8.4 minutes (250.8 tok/s) and retrieved the phrase at low effort. The worker footprint estimate reached 23.52 GiB.
 
 Seven DFlash2 proposals gave the highest average short-context throughput on Muse. Each setting below ran the same three prompts twice at medium effort, with 512 generated tokens per sample. To repeat a setting, use `npm run probe -- --config glimmer --mode decode --depths 0,0 --effort medium --args="--dflash-n-draft 3"`. Use `--args="--no-dflash"` to disable drafting.
 

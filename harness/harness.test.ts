@@ -61,6 +61,7 @@ test('Glimmer receives its sampling settings, the effort override and the image 
     assert.equal(body.reasoning_effort, 'low');
     assert.equal(body.top_p, 0.95);
     assert.equal(body.top_k, 64);
+    assert.ok(!('min_p' in body));
     sse(res, delta({ content: 'ok' }, 'stop'));
     res.end();
   }, 'glimmer_1_5');

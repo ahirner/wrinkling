@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads model files at pinned revisions into models/<org>__<repo>/ with the project's hf CLI and
 # checks them against scripts/models.sha256.
-# Usage: scripts/download.sh [best|core|metal4|glimmer|glimmer-llama|fallback-drafters|small]   (default: best, the files configs/best.args needs, ~12.7 GB)
+# Usage: scripts/download.sh [best|core|metal4|glimmer|fallback-drafters|small]   (default: best, the files configs/best.args needs, ~12.7 GB)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HF=.venv/bin/hf
@@ -10,7 +10,6 @@ CAVELING_RCO="caveman-so/caveling-2-mini-GSQ-RCO-GGUF d1621548225e7fd32680500ac1
 CAVELING="caveman-so/caveling-2-mini-GGUF 8486ba807cf223bd3fd4db19f2507da71d41bb6f"
 UNSLOTH="unsloth/Inkling-2-Mini-GGUF 8078d149286eec7193795413b9e0643da6d11fa1"
 GLIMMER="meta-models/Muse-Glimmer-1.5-30B-ExecuTorch e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9"
-GLIMMER_GGUF="meta-models/Muse-Glimmer-1.5-30B-GGUF 916bf4e6737f6e99751310a7d4c569f21da516aa"
 
 files=()
 dl() { # "repo revision", files...
@@ -38,9 +37,6 @@ case "${1:-best}" in
     ;;
   glimmer)
     dl "$GLIMMER" metal-int4-text-vision/model.pte metal-int4-text-vision/pos_embed.bin
-    ;;
-  glimmer-llama)
-    dl "$GLIMMER_GGUF" Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf mmproj-Muse-Glimmer-1.5-30B-INT4.gguf
     ;;
   fallback-drafters)
     dl "$DASLAB" dspark-Inkling-2-Mini-BF16.gguf
