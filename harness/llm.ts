@@ -3,8 +3,7 @@
 // SSE keepalives during long prefills.
 
 export const INKLING = { effort: 'high', sampling: { temperature: 1, top_p: 1, top_k: 0, min_p: 0 } };
-const GLIMMER = { effort: 'medium', sampling: { temperature: 1, top_p: 0.95, top_k: 64 } };
-export type Sampling = typeof INKLING.sampling | typeof GLIMMER.sampling;
+const GLIMMER = { effort: 'medium', sampling: { temperature: 1, top_p: 0.95, top_k: 64, min_p: 0 } };
 
 /** Resolve the single served model once per run. Older chat-only endpoints used Inkling settings. */
 export async function chatDefaults(baseUrl: string) {

@@ -4,7 +4,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { chatDefaults, INKLING, InterruptedStream, type Sampling, streamChat } from './llm.ts';
+import { chatDefaults, INKLING, InterruptedStream, streamChat } from './llm.ts';
 import { createSandbox, FS_DOC, fsHost, type HostFns } from './sandbox.ts';
 
 export const SYSTEM_PROMPT = [
@@ -69,7 +69,7 @@ export interface AgentOptions {
   apiDoc: string;
   system?: string;
   effort?: string;
-  sampling?: Sampling;
+  sampling?: typeof INKLING.sampling;
   maxTurns?: number;
   timeMs?: number;
   maxTokensPerTurn?: number;

@@ -11,4 +11,5 @@ date,config,args,commit,suite,effort,status,tasks,correct,chartqa,bird,aider,err
 2026-12-08T17-52-13,metal4-unsloth,,757f2f0-dirty,smoke,high,complete,1,1,,,1/1,0,0,86.9,86.9,13,5994,87017,6380,82.8,0.567,ok,19.95,19.95,,,,,,0,metal4 first smoke
 2026-12-08T17-54-42,metal4-caveling,,757f2f0-dirty,smoke,high,complete,1,1,,,1/1,0,0,66.9,66.9,7,3587,22484,4290,70.8,0.498,ok,19.96,19.96,,,,,,0,metal4 first smoke
 2026-12-19T12-04-30,glimmer,,fdf5b09-dirty,smoke,medium,complete,1,1,,,1/1,0,0,212.7,212.7,5,7343,17313,3182,17.5,,ok,20.46,3.76,,,,,,0,"Glimmer 1.5 Metal INT4, DFlash2 x7"
+2026-12-19T14-21-49,glimmer-llama,,edd80c9-dirty,smoke,medium,complete,1,1,,,1/1,0,0,167.9,167.9,5,3491,16337,2362,16.5,0.357,ok,21.97,5.6,21527,14225,1761,423,5116,2,"Glimmer 1.5 GGUF INT4 Q4_K, llama.cpp b13504, DFlash2 x7"
 2026-12-19T19-18-13,glimmer,,94eb5c5-dirty,smoke,medium,complete,1,1,,,1/1,0,0,147.9,147.9,4,2967,13024,2860,20.8,,ok,,,,,,,,,"Glimmer 1.5 via scripts/serve.sh glimmer --search-proxy, direct Chat on 7172"
