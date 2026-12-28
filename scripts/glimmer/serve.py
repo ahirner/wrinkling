@@ -56,6 +56,10 @@ def build_app(model, settings):
         *options, "--api-dialect", "openai", "--evict-idle-sessions",
         "--streaming-preflight-timeout", "1",
     ])
+    worker = Path(__file__).resolve().parents[2] / "build/muse-m5" / settings.worker
+    if args.backend == "mlx" and settings.helion_attention and worker.is_file():
+        args.worker_bin = str(worker)
+
     app = serve_batching.build_app_from_args(
         args, template_factory=SelectedTemplate, chat_factory=GlimmerChat,
         worker_env=glimmer.worker_environment(settings),

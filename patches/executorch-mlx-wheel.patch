@@ -1,0 +1,45 @@
+diff --git a/backends/mlx/CMakeLists.txt b/backends/mlx/CMakeLists.txt
+index 78385a9..7c7538b 100644
+--- a/backends/mlx/CMakeLists.txt
++++ b/backends/mlx/CMakeLists.txt
+@@ -111,4 +111,8 @@ target_include_directories(
+ # -----------------------------------------------------------------------------
+
++if(MLX_DIR)
++  find_package(MLX CONFIG REQUIRED GLOBAL)
++  set(_mlx_metallib "${MLX_LIBRARY_DIRS}/mlx.metallib")
++else()
+ set(MLX_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third-party/mlx)
+
+@@ -323,4 +327,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+   target_link_libraries(mlx INTERFACE ${IOKIT_FRAMEWORK})
+ endif()
++endif()
+
+ # -----------------------------------------------------------------------------
+@@ -387,4 +392,5 @@ add_library(mlxdelegate ${_mlx_backend_library_type} ${_mlx_backend__srcs})
+ add_dependencies(mlxdelegate mlx_schema)
+
++if(TARGET mlx_external)
+ # mlx is an imported target, so a dependency on it would not order the build.
+ # Depend on mlx_external directly so libmlx.a exists before mlxdelegate links.
+@@ -406,4 +412,6 @@ add_custom_command(
+ )
+
++endif()
++
+ # Add logging flag if enabled
+ if(ET_MLX_ENABLE_OP_LOGGING)
+@@ -482,4 +490,5 @@ install(
+ )
+
++if(TARGET mlx_external)
+ # Install mlx library for downstream consumers. mlx is an imported target (built
+ # by mlx_external), so install the static lib file directly rather than via
+@@ -495,4 +504,6 @@ install(
+ )
+
++endif()
++
+ # Install mlx.metallib (Metal GPU kernels) for runtime execution
+ #

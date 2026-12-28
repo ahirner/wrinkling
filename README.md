@@ -35,6 +35,17 @@ Set `PORT` to change the listening port. Extra arguments after the preset go to 
 
 During Glimmer startup, the tokenizer can print `invalid perl operator: (?!` followed by `Creating PCRE2 regex`. This is the expected fallback for a pattern that RE2 cannot parse.
 
+### M5 attention kernels
+
+On an M5, M5 Pro or M5 Ultra, build the Glimmer worker once to enable [Helion attention](https://github.com/pytorch/executorch/pull/27077). The build uses Apple’s command line tools, Git 2.49+, CMake 3.26+ and uv. It reuses your model files.
+
+```sh
+scripts/glimmer/build-m5.sh
+scripts/serve.sh best
+```
+
+Both Glimmer presets use the worker in `build/muse-m5/` when present. Look for `26 built-in cache kernel chains` at startup. To run the packaged worker, use `scripts/serve.sh best --no-helion-attention`.
+
 ## Connect a client
 
 Check readiness and get the model ID in a second terminal.
