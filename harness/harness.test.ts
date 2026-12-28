@@ -59,6 +59,7 @@ test('Glimmer receives its sampling settings, the effort override and the image 
   const url = await stubServer((res, _, body) => {
     assert.equal(body.messages[1].content[0].image_url.url, 'data:image/jpeg;base64,/9j/4A==');
     assert.equal(body.reasoning_effort, 'low');
+    assert.equal(body.temperature, 0);
     assert.equal(body.top_p, 0.95);
     assert.equal(body.top_k, 64);
     assert.ok(!('min_p' in body));

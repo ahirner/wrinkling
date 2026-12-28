@@ -58,7 +58,7 @@ Glimmer streams progress during long prefills. On the same retrieval prompt thro
 
 ## Sampling
 
-The agent and benchmark read `/v1/models` to select [request defaults](../harness/llm.ts). Both use temperature 1. Glimmer uses `top_p=0.95` and `top_k=64`. Inkling uses `top_p=1`, `top_k=0` and `min_p=0`. Pass `--effort` to change reasoning effort. The smoke vision question and the fit probe always use low effort.
+The agent and benchmark read `/v1/models` to select [request defaults](../harness/llm.ts). Glimmer defaults to greedy decoding at temperature 0. The Glimmer runs above used temperature 1, `top_p=0.95` and `top_k=64`. Inkling uses temperature 1, `top_p=1`, `top_k=0` and `min_p=0`. Pass `--effort` to change reasoning effort. The smoke vision question and the fit probe always use low effort.
 
 Glimmer’s embedded DFlash2 drafter reached its highest short-context rate with seven proposals. Each setting used two passes over the three decode prompts at medium effort, with 512 generated tokens per sample.
 

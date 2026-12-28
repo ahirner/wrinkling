@@ -27,7 +27,7 @@ class GlimmerChat(SelectedTemplateChat):
     def _normalize_reasoning(self, req):
         req = super()._normalize_reasoning(req)
         req.chat_template_kwargs.setdefault("reasoning_effort", "medium")
-        for key, default in (("temperature", 1.0), ("top_p", 0.95), ("top_k", 64)):
+        for key, default in (("temperature", 0.0), ("top_p", 0.95), ("top_k", 64)):
             if getattr(req, key) is None:
                 setattr(req, key, default)
         return req

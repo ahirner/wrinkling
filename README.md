@@ -46,7 +46,7 @@ curl -fsS http://127.0.0.1:8080/v1/models
 
 Point your client at `http://127.0.0.1:8080/v1` and use the returned ID. For `/v1/chat/completions`, set `stream: true` for long prompts and `tool_choice: "auto"` when offering tools. Use `reasoning_effort` to change effort per request.
 
-- **Glimmer** also serves `/v1/responses` for text, inline PNG or JPEG images and function tools. Send the full conversation with `store: false`. The server retains one session for reuse across turns.
+- **Glimmer** defaults to medium effort and greedy decoding (`temperature: 0`). Send `temperature: 1` for sampling. The `/v1/responses` endpoint accepts text, inline PNG or JPEG images and function tools. Send the full conversation with `store: false`. The server retains one session for reuse across turns.
 - **Inkling** reuses the prompt cache across turns when you preserve `reasoning_content` on assistant messages. The server’s `--cache-ram` flag sets the host prompt cache size in MiB.
 
 ### Codex
