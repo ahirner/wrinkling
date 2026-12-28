@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads model files at pinned revisions into models/<org>__<repo>/ with the project's hf CLI and
 # checks them against scripts/models.sha256.
-# Usage: scripts/download.sh [best|core|metal4|glimmer|fallback-drafters|small]   (default: best, the files configs/best.args needs, ~12.7 GB)
+# Usage: scripts/download.sh [best|glimmer|b-caveling-iq3s|core|metal4|fallback-drafters|small]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HF=.venv/bin/hf
@@ -23,7 +23,10 @@ dl() { # "repo revision", files...
 }
 
 case "${1:-best}" in
-  best)
+  best|glimmer)
+    dl "$GLIMMER" metal-int4-text-vision/model.pte metal-int4-text-vision/pos_embed.bin
+    ;;
+  b-caveling-iq3s)
     dl "$DASLAB" mmproj-Inkling-2-Mini-BF16.gguf
     dl "$CAVELING_RCO" Caveling-2-Mini-GSQ-RCO-IQ3_S.gguf dspark-Caveling-2-Mini-Q8_0.gguf
     ;;
@@ -34,9 +37,6 @@ case "${1:-best}" in
     ;;
   metal4) # inkling-metal4's inputs (~24 GB): its drafter format is Unsloth's older one (_Old); Caveling NVFP4 comes with core
     dl "$UNSLOTH" Inkling-2-Mini-UD-Q8_K_XL.gguf dspark-Inkling-2-Mini-Q8_0_Old.gguf mmproj-F16.gguf
-    ;;
-  glimmer)
-    dl "$GLIMMER" metal-int4-text-vision/model.pte metal-int4-text-vision/pos_embed.bin
     ;;
   fallback-drafters)
     dl "$DASLAB" dspark-Inkling-2-Mini-BF16.gguf

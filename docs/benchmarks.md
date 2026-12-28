@@ -12,7 +12,7 @@ The [graders](../bench/graders.ts) run SQL queries and JavaScript tests under th
 
 ## Results
 
-[Full runs](../results/full.csv) use 131,072 tokens of context and one request at a time. The table groups runs by preset and effort. Scores show the observed range. Times, generated tokens and decode rates are arithmetic means across runs. The `b-caveling-iq3s` row uses the same server flags as `best`.
+[Full runs](../results/full.csv) use 131,072 tokens of context and one request at a time. The table groups runs by preset and effort. Scores show the observed range. Times, generated tokens and decode rates are arithmetic means across runs.
 
 **Ranked time** adds 10 minutes per task below the highest score in the comparison. With a top score of 34, a 32/36 run incurs a 20-minute penalty. The [report](../bench/report.ts) ranks individual runs and recalculates the top score after filtering.
 
@@ -30,7 +30,7 @@ The [graders](../bench/graders.ts) run SQL queries and JavaScript tests under th
 | `metal4-caveling` | high | 1 | 27 | 38.1 | 108.1 | 178.6K | 86.7 |
 | `metal4-unsloth` | high | 1 | 25 | 58.9 | 148.9 | 252.2K | 78.3 |
 
-**Glimmer at medium effort** solved the same 34 tasks three times. High matched that score in 62.2 minutes. Low had the shortest average ranked time, with scores varying only on SQL. At medium effort, Glimmer generated about half as many tokens as Inkling `best`. That explains how it finished sooner despite a lower decode rate.
+**Glimmer at medium effort** solved the same 34 tasks three times. High matched that score in 62.2 minutes. Low had the shortest average ranked time, with scores varying only on SQL. At medium effort, Glimmer generated about half as many tokens as Inkling on `b-caveling-iq3s`. That explains how it finished sooner despite a lower decode rate.
 
 **Inkling on Metal 4** reached 32/36 in 26.9 minutes with `metal4-caveling-calibrated`. Its seven runs ranged from 19.9 to 32.3 minutes. The two fastest decoders in the table used greedy decoding and each repeated output until the token limit on four tasks. The [engine guide](inkling.md) covers the trade-offs between sampling, draft verification and weight precision.
 
@@ -48,9 +48,11 @@ The [decode probe](../results/probe.csv) averages code, SQL and prose prompts at
 | Preset | Decode tok/s at 0K | 32K | 96K | Fit tokens | Prefill tok/s | Fit time to prefill | Process estimate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `glimmer` | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | 8.4 min | 23.52 GiB |
-| `best` | 27.5 | 23.9 | 18.9 | 126,608 | 275.3 | 7.7 min | 21.42 GiB |
+| `b-caveling-iq3s` | 27.5 | 23.9 | 18.9 | 126,608 | 275.3 | 7.7 min | 21.42 GiB |
 
-The [memory estimate](../bench/server.ts) adds the peak dirty footprint to resident mapped model files at measurement time. The two can peak at different times. For Glimmer the benchmark measures the inference worker alone. For `best` it measures the server process, including its prompt cache. Across full runs the estimates reached 21.25 GiB for Glimmer and 26.02 GiB for `best`. Only llama.cpp reports Metal allocations separately.
+The December 8 probe and smoke rows labeled `best` measured `b-caveling-iq3s`. Use the model-specific names when comparing runs across revisions.
+
+The [memory estimate](../bench/server.ts) adds the peak dirty footprint to resident mapped model files at measurement time. The two can peak at different times. For Glimmer the benchmark measures the inference worker alone. For Inkling it measures the server process, including its prompt cache. Across full runs the estimates reached 21.25 GiB for Glimmer and 26.02 GiB for Inkling. Only llama.cpp reports Metal allocations separately.
 
 Glimmer streams progress during long prefills. On the same retrieval prompt through the Responses bridge at medium effort, Glimmer returned the phrase in 9 min 5 s. The next turn reused 126,927 of 126,947 tokens and streamed its first reasoning text after 0.96 s.
 
@@ -76,7 +78,7 @@ Follow the [setup instructions](../README.md#run-the-benchmark) first. Managed s
 
 ```sh
 npm run full -- --config glimmer --effort low --only bird --note sql-only
-npm run full -- --config best --only bird --note sql-only
+npm run full -- --config b-caveling-iq3s --only bird --note sql-only
 node bench/report.ts full --note sql-only
 npm run smoke -- --url http://127.0.0.1:8080 --label external
 node bench/report.ts smoke

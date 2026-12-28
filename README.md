@@ -4,8 +4,8 @@ Run Muse Glimmer 1.5 or Inkling-2-Mini on Apple silicon and compare them on the 
 
 | Model | Preset | Engine | Download | Agent effort | Runs | Score | Mean time |
 | --- | --- | --- | ---: | --- | ---: | ---: | ---: |
-| Muse Glimmer 1.5 30B | [`glimmer`](configs/glimmer.args) | Muse Inference | 17.95 GB | Medium | 3 | 34/36 | 37.3 min |
-| Inkling-2-Mini (Caveling) | [`best`](configs/best.args) | llama.cpp | 12.68 GB | High | 1 | 32/36 | 47.3 min |
+| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference | 17.95 GB | Medium | 3 | 34/36 | 37.3 min |
+| Inkling-2-Mini (Caveling) | [`b-caveling-iq3s`](configs/b-caveling-iq3s.args) | llama.cpp | 12.68 GB | High | 1 | 32/36 | 47.3 min |
 
 On a 48 GB M5 Pro, both presets solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved two more SQL tasks in each of its three runs. [Compare effort levels, throughput and memory](docs/benchmarks.md).
 
@@ -21,15 +21,15 @@ uv venv .venv
 uv pip install --python .venv/bin/python huggingface_hub
 ```
 
-Choose a preset and run these commands from the repository root.
+Run Glimmer from the repository root. For Inkling, set `preset=b-caveling-iq3s`.
 
 ```sh
-preset=glimmer  # or best
+preset=best
 scripts/download.sh "$preset"
 scripts/serve.sh "$preset"
 ```
 
-The downloader checks the files in `models/` against [their SHA-256 hashes](scripts/models.sha256). On subsequent launches, run just `scripts/serve.sh glimmer` or `scripts/serve.sh best`.
+The downloader checks the files in `models/` against [their SHA-256 hashes](scripts/models.sha256). If you already have Glimmer’s weights, just run `scripts/serve.sh best`.
 
 Set `PORT` to change the listening port. Extra arguments after the preset go to the engine. Logs go to `runs/<preset>/server.log`.
 
@@ -61,7 +61,7 @@ The [code-mode agent](harness/) runs JavaScript in a fresh QuickJS context for e
 
 ```sh
 npm ci
-node harness/agent.ts -w configs "Read glimmer.args and best.args. What context size do both presets use?"
+node harness/agent.ts -w configs "Read glimmer.args and b-caveling-iq3s.args. What context size do both presets use?"
 ```
 
 Use `-i` to attach an image, `-e` to choose effort and `--url` to select a server origin without the `/v1` suffix. The agent writes its answer to stdout, timings to stderr and transcripts to `runs/agent/`.
@@ -72,7 +72,7 @@ After `npm ci`, prepare the [task data](bench/tasks/) once (about 2.3 GB). Each 
 
 ```sh
 npm run prepare-bench
-preset=glimmer  # or best
+preset=best  # or b-caveling-iq3s
 npm run smoke -- --config "$preset"
 npm run full -- --config "$preset"
 npm run probe -- --config "$preset"
