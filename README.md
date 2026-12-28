@@ -4,7 +4,7 @@ Run Muse Glimmer 1.5 or Inkling-2-Mini on Apple silicon and compare them on the 
 
 | Model | Preset | Engine | Download | Agent effort | Runs | Score | Mean time |
 | --- | --- | --- | ---: | --- | ---: | ---: | ---: |
-| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference ([M5 worker](#m5-attention-kernels)) | 17.95 GB | Medium | 1 | 34/36 | 27.1 min |
+| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference ([M5 worker](#m5-attention-kernels)) | 17.95 GB | Medium | 3 | 34/36 | 24.1 min |
 | Inkling-2-Mini (Caveling) | [`b-caveling-iq3s`](configs/b-caveling-iq3s.args) | llama.cpp | 12.68 GB | High | 1 | 32/36 | 47.3 min |
 
 On a 48 GB M5 Pro, both presets solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved 11 SQL tasks and Inkling solved 9. [Compare effort levels, throughput and memory](docs/benchmarks.md).

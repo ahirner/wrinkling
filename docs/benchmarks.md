@@ -14,16 +14,17 @@ The [graders](../bench/graders.ts) run SQL queries and JavaScript tests under th
 
 [Full runs](../results/full.csv) use 131,072 tokens of context and one request at a time. The table groups runs by preset, settings and effort. Scores show the observed range. Times, generated tokens and decode rates are arithmetic means across runs.
 
-The `best` rows use the [M5 worker](../README.md#m5-attention-kernels) and greedy decoding. The December 19 `glimmer` rows used packaged Muse Inference at temperature 1. Both names now load [the same preset](../configs/glimmer.args).
+The `best` runs use greedy decoding and the [M5 worker](../README.md#m5-attention-kernels) unless marked as packaged. The December 19 `glimmer` runs used packaged Muse Inference at temperature 1. Both names now load [the same preset](../configs/glimmer.args).
 
 **Ranked time** adds 10 minutes per task below the highest score in the comparison. With a top score of 34, a 32/36 run incurs a 20-minute penalty. The [report](../bench/report.ts) ranks individual runs and recalculates the top score after filtering.
 
 | Preset | Effort | Runs | Solved / 36 | Min | Ranked min | Generated | Tok/s |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `best` (15 drafts, Q4 cache) | medium | 1 | 34 | 27.1 | 27.1 | 37.0K | 32.3 |
+| `best` (packaged, 15 drafts, Q4 cache) | medium | 1 | 34 | 24.0 | 24.0 | 38.4K | 39.7 |
+| `best` (M5, 15 drafts, Q4 cache) | medium | 3 | 34 | 24.1 | 24.1 | 37.0K | 37.1 |
 | `glimmer` | low | 3 | 32–34 | 20.9 | 30.9 | 22.4K | 25.4 |
-| `best` (7 drafts, BF16 cache) | medium | 1 | 34 | 33.0 | 33.0 | 39.7K | 27.9 |
-| `best` (15 drafts, BF16 cache) | medium | 1 | 33 | 26.3 | 36.3 | 38.0K | 34.7 |
+| `best` (M5, 7 drafts, BF16 cache) | medium | 1 | 34 | 33.0 | 33.0 | 39.7K | 27.9 |
+| `best` (M5, 15 drafts, BF16 cache) | medium | 1 | 33 | 26.3 | 36.3 | 38.0K | 34.7 |
 | `glimmer` | medium | 3 | 34 | 37.3 | 37.3 | 38.6K | 23.2 |
 | `metal4-caveling-exact` | high | 1 | 32 | 30.6 | 50.6 | 81.8K | 51.1 |
 | `metal4-caveling-ngram` | high | 1 | 31 | 26.9 | 56.9 | 67.5K | 51.0 |
@@ -35,7 +36,9 @@ The `best` rows use the [M5 worker](../README.md#m5-attention-kernels) and greed
 | `metal4-caveling` | high | 1 | 27 | 38.1 | 108.1 | 178.6K | 86.7 |
 | `metal4-unsloth` | high | 1 | 25 | 58.9 | 148.9 | 252.2K | 78.3 |
 
-**Glimmer** solved all 12 coding tasks in each M5 run. With 15 drafts, the BF16 cache run finished fastest but lost one SQL point for leaving a line break in a result that required a single line. The Q4 cache run kept that point. System load varied during the runs, so small timing differences are inconclusive.
+**Glimmer** solved the same 34 tasks on both workers with 15 drafts and a Q4 cache. The M5 runs took 20.4–27.1 minutes. In consecutive runs under lighter system load, packaged Muse decoded 39.7 tok/s and the M5 worker decoded 43.2 tok/s. The M5 worker also generated about 1,500 fewer tokens in that pair. The comparison with December 19 includes changes to sampling, draft size and cache precision.
+
+With 15 drafts and a BF16 cache, Glimmer lost one SQL point for leaving a line break in a result that required a single line.
 
 **Inkling on Metal 4** reached 32/36 in 26.9 minutes with `metal4-caveling-calibrated`. Its seven runs ranged from 19.9 to 32.3 minutes. The two fastest decoders in the table used greedy decoding and each repeated output until the token limit on four tasks. The [engine guide](inkling.md) covers the trade-offs between sampling, draft verification and weight precision.
 
