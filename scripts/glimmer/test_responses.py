@@ -2,8 +2,10 @@ import asyncio
 import json
 import unittest
 from contextlib import aclosing
+from unittest.mock import MagicMock
 
 from responses import chat_chunks, chat_request, response_events, sse
+from serve import GlimmerChat
 
 
 MODEL = "glimmer_1_5"
@@ -24,6 +26,17 @@ async def events(*chunks, parallel=False):
 
 
 class ResponsesTest(unittest.IsolatedAsyncioTestCase):
+    def test_explicit_sampling_and_effort_override_server_defaults(self):
+        chat = GlimmerChat(None, MagicMock(), MODEL)
+        default = chat._normalize_reasoning(chat_request({"input": "Hello"}, MODEL))
+        self.assertEqual(default.temperature, 0)
+        self.assertEqual(default.chat_template_kwargs["reasoning_effort"], "medium")
+
+        body = {"input": "Hello", "temperature": 0.8, "reasoning": {"effort": "low"}}
+        custom = chat._normalize_reasoning(chat_request(body, MODEL))
+        self.assertEqual(custom.temperature, 0.8)
+        self.assertEqual(custom.chat_template_kwargs["reasoning_effort"], "low")
+
     async def test_serial_tool_stream_round_trips_as_one_assistant_turn(self):
         calls = [{"id": name, "function": {"name": name, "arguments": "{}"}} for name in ("search", "other")]
         trace = await events(

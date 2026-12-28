@@ -27,7 +27,7 @@ class GlimmerChat(SelectedTemplateChat):
     def _normalize_reasoning(self, req):
         req = super()._normalize_reasoning(req)
         req.chat_template_kwargs.setdefault("reasoning_effort", "medium")
-        for key, default in (("temperature", 1.0), ("top_p", 0.95), ("top_k", 64)):
+        for key, default in (("temperature", 0.0), ("top_p", 0.95), ("top_k", 64)):
             if getattr(req, key) is None:
                 setattr(req, key, default)
         return req
@@ -56,6 +56,10 @@ def build_app(model, settings):
         *options, "--api-dialect", "openai", "--evict-idle-sessions",
         "--streaming-preflight-timeout", "1",
     ])
+    worker = Path(__file__).resolve().parents[2] / "build/muse-m5" / settings.worker
+    if args.backend == "mlx" and settings.helion_attention and worker.is_file():
+        args.worker_bin = str(worker)
+
     app = serve_batching.build_app_from_args(
         args, template_factory=SelectedTemplate, chat_factory=GlimmerChat,
         worker_env=glimmer.worker_environment(settings),
