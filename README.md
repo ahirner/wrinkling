@@ -4,10 +4,10 @@ Run Muse Glimmer 1.5 or Inkling-2-Mini on Apple silicon and compare them on the 
 
 | Model | Preset | Engine | Download | Agent effort | Runs | Score | Mean time |
 | --- | --- | --- | ---: | --- | ---: | ---: | ---: |
-| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference | 17.95 GB | Medium | 3 | 34/36 | 37.3 min |
+| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference ([M5 worker](#m5-attention-kernels)) | 17.95 GB | Medium | 1 | 34/36 | 27.1 min |
 | Inkling-2-Mini (Caveling) | [`b-caveling-iq3s`](configs/b-caveling-iq3s.args) | llama.cpp | 12.68 GB | High | 1 | 32/36 | 47.3 min |
 
-On a 48 GB M5 Pro, both presets solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved two more SQL tasks in each of its three runs. [Compare effort levels, throughput and memory](docs/benchmarks.md).
+On a 48 GB M5 Pro, both presets solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved 11 SQL tasks and Inkling solved 9. [Compare effort levels, throughput and memory](docs/benchmarks.md).
 
 ## Start a server
 
@@ -44,7 +44,7 @@ scripts/glimmer/build-m5.sh
 scripts/serve.sh best
 ```
 
-Both Glimmer presets use the worker in `build/muse-m5/` when present. Look for `26 built-in cache kernel chains` at startup. To run the packaged worker, use `scripts/serve.sh best --no-helion-attention`.
+Both Glimmer presets use 15 DFlash2 proposals and a four-bit cache for full attention. They use the worker in `build/muse-m5/` when present and the packaged worker otherwise. Look for `26 built-in cache kernel chains` at startup. To try the packaged worker after building, use `scripts/serve.sh best --no-helion-attention`.
 
 ## Connect a client
 

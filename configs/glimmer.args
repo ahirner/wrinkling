@@ -6,4 +6,5 @@
 --concurrency 1
 --prefix-cache-entries 1
 --dflash
---dflash-n-draft 7
+--dflash-n-draft 15
+--kv-storage q4_gs32_zpf16

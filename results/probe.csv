@@ -190,3 +190,4 @@ date,config,args,commit,ctx,mode,depth,kind,effort,prompt_n,cached_n,pp_tps,gen_
 2026-12-19T16-30-06,glimmer,--dflash-n-draft 11,cafcc20-dirty,131072,decode,0,code,medium,51,149,135.3,512,15.4,,,,1.99,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x11 sweep"
 2026-12-19T16-30-06,glimmer,--dflash-n-draft 11,cafcc20-dirty,131072,decode,0,sql,medium,60,149,166.1,512,21.9,,,,1.99,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x11 sweep"
 2026-12-19T16-30-06,glimmer,--dflash-n-draft 11,cafcc20-dirty,131072,decode,0,prose,medium,25,149,69.6,512,12.2,,,,1.99,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x11 sweep"
+2026-12-28T03-57-45,best,--dflash-n-draft 15 --kv-storage q4_gs32_zpf16,5d18484-dirty,131072,fit,126732,needle,low,126732,0,295.2,50,35,,ok,19.93,3.24,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV cold fit
