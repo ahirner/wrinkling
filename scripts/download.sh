@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads model files at pinned revisions into models/<org>__<repo>/ with the project's hf CLI and
 # checks them against scripts/models.sha256.
-# Usage: scripts/download.sh [best|glimmer|b-caveling-iq3s|core|metal4|fallback-drafters|small]
+# Usage: scripts/download.sh [best|glimmer|glimmer-tree|glimmer-ane|b-caveling-iq3s|core|metal4|fallback-drafters|small]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HF=.venv/bin/hf
@@ -18,13 +18,25 @@ dl() { # "repo revision", files...
   shift
   local dir="models/${repo//\//__}"
   echo ">> $repo@${rev:0:7}: $*"
-  "$HF" download "$repo" "$@" --revision "$rev" --local-dir "$dir"
-  for f in "$@"; do files+=("$dir/$f"); done
+  if (( $# )); then
+    "$HF" download "$repo" "$@" --revision "$rev" --local-dir "$dir"
+    for f in "$@"; do files+=("$dir/$f"); done
+  else
+    "$HF" download "$repo" --revision "$rev" --local-dir "$dir" --max-workers 2
+    while read -r f; do files+=("$f"); done < <(awk -v d="$dir/" 'index($2, d) == 1 {print $2}' scripts/models.sha256)
+  fi
 }
 
 case "${1:-best}" in
   best|glimmer)
     dl "$GLIMMER" metal-int4-text-vision/model.pte metal-int4-text-vision/pos_embed.bin
+    ;;
+  glimmer-tree|glimmer-ane)
+    if [[ $1 == glimmer-ane ]]; then
+      dl "luokelabs/Muse-Glimmer-1.5-30B-CoreAI-ANE b28b9811a26a09326ab0c327ef765feda71894b5"
+    fi
+    dl "Avifenesh/Muse-Glimmer-1.5-30B-INT4-MLX 8eda84afe2a68aeae0ae86eb9de95b2ad214fae2"
+    dl "Avifenesh/Muse-Glimmer-1.5-30B-INT4-assistant-MLX e465e84f6547b61474479044ff1663f606a4d18b"
     ;;
   b-caveling-iq3s)
     dl "$DASLAB" mmproj-Inkling-2-Mini-BF16.gguf

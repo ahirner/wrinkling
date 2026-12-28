@@ -1,0 +1,9 @@
+# Glimmer 1.5, Core AI target and MLX DFlash2.
+--engine muse-inference
+--model build/glimmer-ane/model-128k/manifest.json
+--host 127.0.0.1
+--context 131072
+--concurrency 1
+--prefix-cache-entries 1
+--dflash
+--dflash-n-draft 15

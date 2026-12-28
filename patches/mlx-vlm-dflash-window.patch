@@ -1,0 +1,22 @@
+--- a/mlx_vlm/speculative/drafters/qwen3_dflash/dflash.py
++++ b/mlx_vlm/speculative/drafters/qwen3_dflash/dflash.py
+@@ -112,6 +112,11 @@
+         ctx_keys = rope(ctx_keys, offset=cache.offset)
+         prop_keys = rope(prop_keys, offset=cache.offset + S)
+         keys, values = cache.update_and_fetch(ctx_keys, ctx_values)
++        window = self.sliding_window if not self.is_causal else None
++        if window and isinstance(cache, RotatingKVCache):
++            # MLX measures window distances in sequence order, even after a ring wrap.
++            keys = cache._temporal_order(keys)
++            values = cache._temporal_order(values)
+         keys = mx.concatenate([keys, prop_keys], axis=2)
+         values = mx.concatenate([values, prop_values], axis=2)
+         mask = (
+@@ -128,6 +133,7 @@
+             keys,
+             values,
+             scale=self.scale,
++            window_size=window or -1,
+             mask=mask,
+             sinks=self.attention_sink_bias,
+         )

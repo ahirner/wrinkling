@@ -4,10 +4,10 @@ Run Muse Glimmer 1.5 or Inkling-2-Mini on Apple silicon through an OpenAI-compat
 
 | Model | Preset | Engine | Download | Agent effort | Runs | Score | Mean time |
 | --- | --- | --- | ---: | --- | ---: | ---: | ---: |
-| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference ([M5 worker](#m5-attention-kernels)) | 17.95 GB | Medium | 3 | 34/36 | 24.1 min |
+| Muse Glimmer 1.5 30B | [`best`](configs/best.args) or [`glimmer`](configs/glimmer.args) | Muse Inference ([M5 worker](#m5-worker)) | 17.95 GB | Medium | 3 | 34/36 | 24.1 min |
 | Inkling-2-Mini (Caveling) | [`b-caveling-iq3s`](configs/b-caveling-iq3s.args) | llama.cpp | 12.68 GB | High | 1 | 32/36 | 47.3 min |
 
-On a 48 GB M5 Pro, both models solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved 11 SQL tasks and Inkling solved 9. [Compare effort levels, throughput and memory](docs/benchmarks.md).
+On a 48 GB M5 Pro, both models solved 11 of 12 chart questions and all 12 coding tasks. Glimmer solved 11 SQL tasks and Inkling solved 9. The Glimmer scores use Muse Inference RC6. [Compare effort levels, throughput and memory](docs/benchmarks.md).
 
 ## Start a server
 
@@ -35,20 +35,44 @@ Set `PORT` to change the listening port. Extra arguments after the preset go to 
 
 During Glimmer startup, the tokenizer can print `invalid perl operator: (?!` followed by `Creating PCRE2 regex`. This is the expected fallback for a pattern that RE2 cannot parse.
 
-### M5 attention kernels
+### M5 worker
 
-Muse Inference serves requests through a native ExecuTorch worker. The packaged and locally built workers load the same Glimmer `.pte` model. Both use ExecuTorch’s [MLX backend](https://docs.pytorch.org/executorch/stable/backends/mlx/mlx-overview.html) to run tensor operations on the GPU through Metal.
+Muse Inference runs Glimmer’s Metal INT4 vision model through [ExecuTorch’s MLX backend](https://docs.pytorch.org/executorch/stable/backends/mlx/mlx-overview.html). On an M5 Mac, build the local worker to use [Helion attention](https://github.com/pytorch/executorch/pull/27077), [fused GPU operations](https://github.com/meta-models/muse-inference/pull/146) and [buffer reuse](https://github.com/pytorch/executorch/pull/27202) with the same model file.
 
-The packaged worker supports [Helion attention](https://github.com/pytorch/executorch/pull/27077) on M5 Max. On M5, M5 Pro or M5 Ultra, build the worker once to enable these kernels. The build links Apple’s precompiled MLX library and requires Apple’s command line tools, Git 2.49+, CMake 3.26+ and uv.
+On M5 Pro, the [DFlash2 verification kernel](scripts/glimmer/m5_projection.metal) adapts [ExecuTorch’s 16-row INT8 approach](https://github.com/pytorch/executorch/pull/27211) to Glimmer’s packed INT4 weights. It preserves the exported model’s 256-value groups.
+
+The build needs Apple’s command line tools, Git 2.49+, CMake 3.26+ and uv. It compiles MLX from source and uses the precompiled Metal shaders from the matching MLX wheel.
 
 ```sh
 scripts/glimmer/build-m5.sh
 scripts/serve.sh best
 ```
 
-The launcher prefers the worker in `build/muse-m5/` and falls back to the packaged worker. Look for `26 built-in cache kernel chains` at startup. To run the packaged worker with Helion attention disabled, use `scripts/serve.sh best --no-helion-attention`.
+The launcher uses the local worker in `build/muse-m5/` when available. Look for `26 built-in cache kernel chains` at startup. To run packaged Muse with Helion attention disabled, use `scripts/serve.sh best --no-helion-attention`.
 
-On the M5 Pro, the local worker generated tokens [40% faster at 32K and 96K context](docs/benchmarks.md#long-context) than the packaged worker. Prompt processing throughput rose 4.5% at 126,732 tokens.
+### Experimental Neural Engine presets
+
+On macOS 27, Glimmer can split work between the GPU and Apple Neural Engine (ANE). Both presets use MLX for vision and DFlash2 drafting. They support one session, greedy decoding and 131,072 tokens shared by the prompt, images and reply.
+
+| Preset | GPU | ANE | Download |
+| --- | --- | --- | ---: |
+| [`glimmer-tree`](configs/glimmer-tree.args) | Processes the prompt and verifies a tree of 15 draft tokens | Prepares draft keys and values during prompt processing and verification | 19.3 GB |
+| [`glimmer-ane`](configs/glimmer-ane.args) | Processes the first 28 layers of a fresh prompt | Processes the remaining 24 prompt layers and verifies drafts through all 52 layers and the output head | 33 GB |
+
+Install the Xcode 27 command line tools, Git 2.49+ and uv. The build checks that Core AI places each compiled model on the ANE.
+
+```sh
+preset=glimmer-tree
+scripts/download.sh "$preset"
+scripts/glimmer/build-ane.sh "$preset"
+scripts/serve.sh "$preset"
+```
+
+Both presets share the same MLX weights. `glimmer-tree` builds a 580 MB FP16 projection from the assistant weights. For long prompts, the ANE prepares draft history while the GPU processes the next chunk. The GPU handles the newest rows. During decoding, the ANE starts after GPU layer 38 and takes its final input after layer 50.
+
+On M5 Pro, the verifier reads each branch in token order so moving a token to a different slot leaves its attention result unchanged. If you already built `glimmer-tree`, rerun `scripts/glimmer/build-ane.sh glimmer-tree` to update MLX-VLM. The existing weights and projection still work.
+
+`glimmer-ane` also downloads [Luoke’s Core AI model](https://github.com/luokelabs/glimmer1.5-30b-ane) and builds a local copy for the larger context window. If memory pressure interrupts that build, rerun `scripts/glimmer/build-ane.sh glimmer-ane` to resume.
 
 ## Connect a client
 
@@ -61,7 +85,7 @@ curl -fsS http://127.0.0.1:8080/v1/models
 
 Point your client at `http://127.0.0.1:8080/v1` and use the returned ID. For `/v1/chat/completions`, set `stream: true` for long prompts and `tool_choice: "auto"` when offering tools. Use `reasoning_effort` to change effort per request.
 
-- **Glimmer** defaults to medium effort and greedy decoding (`temperature: 0`). Send `temperature: 1` for sampling. The `/v1/responses` endpoint accepts text, inline PNG or JPEG images and function tools. Send the full conversation with `store: false`. The server retains one session for reuse across turns.
+- **Glimmer** defaults to medium effort and greedy decoding (`temperature: 0`). The `best` and `glimmer` presets also accept `temperature: 1` for sampling. The `/v1/responses` endpoint accepts text, inline PNG or JPEG images and function tools. Send the full conversation with `store: false`. The server retains one session for reuse across turns.
 - **Inkling** reuses the prompt cache across turns when you preserve `reasoning_content` on assistant messages. The server’s `--cache-ram` flag sets the host prompt cache size in MiB.
 
 ### Codex

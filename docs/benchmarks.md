@@ -20,9 +20,11 @@ The [graders](../bench/graders.ts) run SQL queries and JavaScript tests under th
 
 The [`best` preset](../configs/glimmer.args) uses medium effort and greedy decoding (temperature 0). Its DFlash2 drafter proposes 15 tokens per step. Glimmer caches keys and values (KV) in four bits (Q4) for full attention and in BF16 for windowed attention.
 
+The full-suite and long-context results compare Muse Inference RC6 with its packaged worker and a local build that enables M5 attention kernels. They predate the RC7 worker and its additional GPU optimizations.
+
 | Worker | Draft tokens | KV | Temp | Effort | Runs | Solved / 36 | Min | Ranked min | Generated | Tok/s |
 | --- | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [M5](../README.md#m5-attention-kernels) | 15 | Q4 | 0 | medium | 3 | 34 | 24.1 | 24.1 | 37.0K | 37.1 |
+| [M5](../README.md#m5-worker) | 15 | Q4 | 0 | medium | 3 | 34 | 24.1 | 24.1 | 37.0K | 37.1 |
 | Packaged | 15 | Q4 | 0 | medium | 1 | 34 | 24.0 | 24.0 | 38.4K | 39.7 |
 | M5 | 15 | BF16 | 0 | medium | 1 | 33 | 26.3 | 36.3 | 38.0K | 34.7 |
 | M5 | 7 | BF16 | 0 | medium | 1 | 34 | 33.0 | 33.0 | 39.7K | 27.9 |
@@ -86,7 +88,7 @@ The [ExecuTorch MLX backend](https://github.com/pytorch/executorch/pull/27077) s
 
 The Q4 kernels read compressed keys and values directly. The standard MLX attention path expands them to BF16 first. The amount of data to expand grows with context length.
 
-After [building the M5 worker](../README.md#m5-attention-kernels), compare the two builds by running the same probe twice. The second command selects packaged Muse and disables Helion attention.
+After [building the M5 worker](../README.md#m5-worker), compare the two builds by running the same probe twice. The second command selects packaged Muse and disables Helion attention.
 
 ```sh
 npm run probe -- --config best --mode decode --note worker-comparison

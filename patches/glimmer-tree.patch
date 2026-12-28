@@ -1,0 +1,28 @@
+--- a/ane_spec.py
++++ b/ane_spec.py
+@@ -59,7 +59,7 @@
+     return draft
+
+
+-def make_tree_drafter(dr, target, B=16):
++def make_tree_drafter(dr, target, B=16, propose=None):
+     """DFlash-2 candidates as a tree: draft(last, hidden, cache) -> tokens, parent, depth, mask of up to B rows (row 0 = last).
+     Best-first by path probability: unary logits + selector pair scores, normalized over the 16 candidates of each depth and
+     scaled by the share of the full softmax those candidates hold."""
+@@ -68,8 +68,14 @@
+     lsm = lambda s: s - np.logaddexp.reduce(s, -1, keepdims=True)
+
+     def draft(last, hidden, cache):
+-        h = dr._hidden(mx.array([[last] + [int(cfg.mask_token_id)] * (B - 1)], dtype=mx.int32), hidden, cache)[:, 1:]
+-        lg = dr._logits(h)[0].astype(mx.float32); c = mx.argpartition(lg, -K, axis=-1)[:, -K:]; u = mx.take_along_axis(lg, c, axis=-1)
++        ids = mx.array([[last] + [int(cfg.mask_token_id)] * (B - 1)], dtype=mx.int32)
++        if propose is None:
++            h = dr._hidden(ids, hidden, cache)[:, 1:]
++            lg = dr._logits(h)[0].astype(mx.float32)
++            c = mx.argpartition(lg, -K, axis=-1)[:, -K:]
++        else:
++            h, lg, c = propose(ids, hidden, cache)
++        u = mx.take_along_axis(lg, c, axis=-1)
+         hp = sel.hidden_projection(h)[0].astype(mx.float32); su = sel.successor_codebook(c).astype(mx.float32) * hp[:, None]
+         e0 = su[0] @ sel.predecessor_codebook(mx.array([last])).astype(mx.float32)[0]
+         e = sel.predecessor_codebook(c[:-1]).astype(mx.float32) @ su[1:].transpose(0, 2, 1)

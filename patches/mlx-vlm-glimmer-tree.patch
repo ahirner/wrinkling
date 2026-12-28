@@ -1,0 +1,44 @@
+--- a/mlx_vlm/models/muse_glimmer/language.py
++++ b/mlx_vlm/models/muse_glimmer/language.py
+@@ -148,4 +148,7 @@
+         mask: Optional[mx.array] = None,
+         cache: Optional[Any] = None,
++        *,
++        positions: Optional[mx.array] = None,
++        attention_fn=scaled_dot_product_attention,
+     ) -> mx.array:
+         batch, length, _ = x.shape
+@@ -163,12 +166,17 @@
+
+         if self.use_rope:
+-            offset = cache.offset if cache is not None else 0
+-            queries = self.rope(queries, offset=offset)
+-            keys = self.rope(keys, offset=offset)
++            if positions is None:
++                offset = cache.offset if cache is not None else 0
++                queries = self.rope(queries, offset=offset)
++                keys = self.rope(keys, offset=offset)
++            else:
++                # The tree can have several tokens at the same absolute position.
++                queries = self.rope(queries.swapaxes(0, 2), offset=positions).swapaxes(0, 2)
++                keys = self.rope(keys.swapaxes(0, 2), offset=positions).swapaxes(0, 2)
+
+         if cache is not None:
+             keys, values = cache.update_and_fetch(keys, values)
+
+-        output = scaled_dot_product_attention(
++        output = attention_fn(
+             queries,
+             keys,
+@@ -205,7 +213,10 @@
+         mask: Optional[mx.array] = None,
+         cache: Optional[Any] = None,
++        **attention_kwargs,
+     ) -> mx.array:
+         residual = x
+-        x = self.self_attn(self.input_layernorm(x), mask=mask, cache=cache)
++        x = self.self_attn(
++            self.input_layernorm(x), mask=mask, cache=cache, **attention_kwargs
++        )
+         residual, mlp_input = _prepare_mlp_input(
+             residual,
