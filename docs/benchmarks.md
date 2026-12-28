@@ -36,7 +36,7 @@ The `best` runs use greedy decoding and the [M5 worker](../README.md#m5-attentio
 | `metal4-caveling` | high | 1 | 27 | 38.1 | 108.1 | 178.6K | 86.7 |
 | `metal4-unsloth` | high | 1 | 25 | 58.9 | 148.9 | 252.2K | 78.3 |
 
-**Glimmer** solved the same 34 tasks on both workers with 15 drafts and a Q4 cache. The M5 runs took 20.4–27.1 minutes. In consecutive runs under lighter system load, packaged Muse decoded 39.7 tok/s and the M5 worker decoded 43.2 tok/s. The M5 worker also generated about 1,500 fewer tokens in that pair. The comparison with December 19 includes changes to sampling, draft size and cache precision.
+**Glimmer** solved the same 34 tasks on both workers with 15 drafts and a Q4 cache. System load varied across the three M5 runs, which took 20.4–27.1 minutes. In consecutive runs under lighter load, packaged Muse decoded 39.7 tok/s and the M5 worker decoded 43.2 tok/s. The M5 worker also generated about 1,500 fewer tokens in that pair. The comparison with December 19 includes changes to sampling, draft size and cache precision.
 
 With 15 drafts and a BF16 cache, Glimmer lost one SQL point for leaving a line break in a result that required a single line.
 
@@ -51,18 +51,22 @@ Both main presets missed two questions worth inspecting when interpreting the sc
 
 ## Long context
 
-The [decode probe](../results/probe.csv) averages code, SQL and prose prompts at each depth. The fit probe inserts a phrase halfway through a prompt about 4,096 tokens shorter than the context window. Both presets retrieved the phrase at low effort from a cold cache.
+The [decode probe](../results/probe.csv) averages code, SQL and prose prompts at each depth, with up to 512 generated tokens per prompt. The fit probe inserts a phrase halfway through a prompt about 4,096 tokens shorter than the context window. Each preset retrieved the phrase at low effort from a cold cache.
 
 | Preset | Decode tok/s at 0K | 32K | 96K | Fit tokens | Prefill tok/s | Fit time to prefill | Process estimate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `glimmer` | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | 8.4 min | 23.52 GiB |
+| `best` (M5 worker) | 31.2 | 29.5 | 19.6 | 126,732 | 295.2 | 7.2 min | 19.93 GiB |
+| `best` (packaged) | 29.2 | 21.1 | 14.0 | 126,732 | 282.4 | 7.5 min | 19.94 GiB |
+| `glimmer` (December 19) | 20.6 | 15.4 | 16.5 | 126,732 | 250.8 | 8.4 min | 23.52 GiB |
 | `b-caveling-iq3s` | 27.5 | 23.9 | 18.9 | 126,608 | 275.3 | 7.7 min | 21.42 GiB |
+
+With the same `best` settings, the M5 worker decoded about 7% faster than packaged Muse at 0K and 40% faster at both 32K and 96K.
 
 The December 8 probe and smoke rows labeled `best` measured `b-caveling-iq3s`. Use the model-specific names when comparing runs across revisions.
 
 The [memory estimate](../bench/server.ts) adds the peak dirty footprint to resident mapped model files at measurement time. The two can peak at different times. For Glimmer the benchmark measures the inference worker alone. For Inkling it measures the server process, including its prompt cache. Only llama.cpp reports Metal allocations separately.
 
-Glimmer streams progress during long prefills. On the same retrieval prompt through the Responses bridge at medium effort, the packaged worker returned the phrase in 9 min 5 s. The next turn reused 126,927 of 126,947 tokens and streamed its first reasoning text after 0.96 s.
+Through the Responses bridge at medium effort, the M5 worker returned the phrase in 7 min 13 s. The follow-up reused 126,888 of 126,907 input tokens and started streaming text after 0.72 s.
 
 ## Sampling
 

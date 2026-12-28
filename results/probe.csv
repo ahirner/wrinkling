@@ -191,3 +191,22 @@ date,config,args,commit,ctx,mode,depth,kind,effort,prompt_n,cached_n,pp_tps,gen_
 2026-12-19T16-30-06,glimmer,--dflash-n-draft 11,cafcc20-dirty,131072,decode,0,sql,medium,60,149,166.1,512,21.9,,,,1.99,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x11 sweep"
 2026-12-19T16-30-06,glimmer,--dflash-n-draft 11,cafcc20-dirty,131072,decode,0,prose,medium,25,149,69.6,512,12.2,,,,1.99,,,,,,"Glimmer 1.5 Metal INT4, DFlash2 x11 sweep"
 2026-12-28T03-57-45,best,--dflash-n-draft 15 --kv-storage q4_gs32_zpf16,5d18484-dirty,131072,fit,126732,needle,low,126732,0,295.2,50,35,,ok,19.93,3.24,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV cold fit
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,0,code,medium,200,0,331.6,512,32.8,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,0,sql,medium,60,149,206.2,512,38.3,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,0,prose,medium,25,149,90.5,512,22.4,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,32768,code,medium,32616,149,367.3,512,30.1,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,32768,sql,medium,60,32714,88.5,512,36.8,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,32768,prose,medium,25,32714,76.5,512,21.6,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,98304,code,medium,65868,32706,297.9,512,19.5,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,98304,sql,medium,60,98523,122.5,512,26.1,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-17-44,best,,0a48123-dirty,131072,decode,98304,prose,medium,25,98523,64.3,512,13.2,,,,3.74,,,,,,Glimmer 1.5 M5 Helion greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,0,code,medium,200,0,346.9,512,30.3,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,0,sql,medium,60,149,203.2,512,32.5,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,0,prose,medium,25,149,93.1,512,24.9,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,32768,code,medium,32616,149,385.3,512,19.6,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,32768,sql,medium,60,32714,164.2,512,29,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,32768,prose,medium,25,32714,67.3,512,14.6,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,98304,code,medium,65868,32706,295.1,512,13.2,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,98304,sql,medium,60,98523,111,512,19.5,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,98304,prose,medium,25,98523,47.6,512,9.3,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
+2026-12-28T05-43-11,best,--no-helion-attention,ee4312b-dirty,131072,fit,126732,needle,low,126732,0,282.4,58,15.5,,ok,19.94,3.24,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV cold fit
