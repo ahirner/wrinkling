@@ -210,3 +210,4 @@ date,config,args,commit,ctx,mode,depth,kind,effort,prompt_n,cached_n,pp_tps,gen_
 2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,98304,sql,medium,60,98523,111,512,19.5,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
 2026-12-28T05-26-17,best,--no-helion-attention,ee4312b-dirty,131072,decode,98304,prose,medium,25,98523,47.6,512,9.3,,,,3.72,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV
 2026-12-28T05-43-11,best,--no-helion-attention,ee4312b-dirty,131072,fit,126732,needle,low,126732,0,282.4,58,15.5,,ok,19.94,3.24,,,,,,Glimmer 1.5 packaged Muse greedy DFlash 15 Q4 KV cold fit
+2026-12-29T03-01-23,glimmer-tree,,8e6629b-dirty,131072,fit,126732,needle,low,126732,0,281.5,55,32,,ok,19.49,19.49,,,,,,"M5 Pro, GLIMMER_INT8_PREFILL=1, grouped INT8 prefill, 512-token text checkpoint, ANE draft KV projection, 131072 context"
