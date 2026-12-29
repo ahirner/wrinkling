@@ -64,8 +64,9 @@ class ANEProjector:
 
 
 def top_candidates(logits, k):
-    # Each of the 64 vocabulary shards can contribute at most k winners.
-    shards = logits.reshape(logits.shape[0], 64, -1)
+    # Balance Glimmer's two top-16 passes at 1,804 logits per shard and 1,792 finalists.
+    count = 112 if logits.shape[1] == 202048 else 64
+    shards = logits.reshape(logits.shape[0], count, -1)
     local = mx.argpartition(shards, -k, axis=-1)[..., -k:]
     scores = mx.take_along_axis(shards, local, axis=-1).reshape(logits.shape[0], -1)
     winners = mx.argpartition(scores, -k, axis=-1)[:, -k:]
@@ -140,6 +141,9 @@ class MLXVerifier:
         for i, (layer, cache) in enumerate(zip(self.body.layers, self.cache)):
             mask = sliding if layer.is_sliding else full
             hidden = layer(hidden, mask=mask, cache=cache, positions=positions, attention_fn=attention)
+            # Start the GPU while Python builds the graph up to the first ANE submission.
+            if self.m5 and i == 3:
+                mx.async_eval(hidden)
             if i in self.taps:
                 taps.append(hidden)
                 if i == self.taps[-2]:
@@ -257,6 +261,8 @@ class TreeGlimmer(GlimmerSession):
         for i, layer in enumerate(draft.layers):
             kv = (chunks[2 * i], chunks[2 * i + 1])
             out = layer(out, projected, draft.rope, cache[i], kv)
+            if self.model.m5 and i == 0:
+                mx.async_eval(out)
         out = draft.norm(out)
         out = out[:, 1:]
         logits = draft._logits(out)[0].astype(mx.float32)

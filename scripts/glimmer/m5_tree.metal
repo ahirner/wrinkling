@@ -26,6 +26,15 @@ auto R = mix_op.get_destination_cooperative_tensor<
 
 float4 output[8][2] = {};
 float2 peak = float2(-1e30f), denom = float2(0);
+bfloat4 queries[8][2];
+#pragma clang loop unroll(full)
+for (ushort t = 0; t < 8; ++t) {
+    for (ushort h = 0; h < 2; ++h) {
+        uint head = group * 16 + row + h * 8;
+        queries[t][h] = *reinterpret_cast<device const bfloat4*>(
+            q + head * q_strides[1] + token * q_strides[2] + t * 16 + col);
+    }
+}
 for (uint i = 16 * block; i < length; i += 16 * PARTS) {
     // Traverse the prefix and then the path in chronological order. Changing
     // sibling slots must leave both the selected rows and reduction order intact.
@@ -40,13 +49,10 @@ for (uint i = 16 * block; i < length; i += 16 * PARTS) {
         for (ushort j = 0; j < 2; ++j) {
             uint feature = (t + j) * 16 + col;
             for (ushort h = 0; h < 2; ++h) {
-                uint head = group * 16 + row + h * 8;
-                bfloat4 query = *reinterpret_cast<device const bfloat4*>(
-                    q + head * q_strides[1] + token * q_strides[2] + feature);
                 bfloat4 key = *reinterpret_cast<device const bfloat4*>(
                     k + group * k_strides[1] + kv[h] * k_strides[2] + feature);
                 for (ushort z = 0; z < 4; ++z) {
-                    Q[8 * j + h * 4 + z] = query[z];
+                    Q[8 * j + h * 4 + z] = queries[t + j][h][z];
                     K[8 * j + h * 4 + z] = key[z];
                 }
             }

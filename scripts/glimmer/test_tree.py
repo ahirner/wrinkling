@@ -170,8 +170,9 @@ class TreeTest(unittest.TestCase):
         import mlx.core as mx
         from tree_runtime import top_candidates
 
-        logits = mx.arange(64 * 32, dtype=mx.float32).reshape(1, -1)
-        scores = mx.concatenate([logits, -logits], axis=0)
-        indices = top_candidates(scores, 16)
-        actual = mx.take_along_axis(scores, indices, axis=1)
-        self.assertTrue(mx.array_equal(mx.sort(actual), mx.sort(scores)[:, -16:]).item())
+        for size in (2048, 202048):
+            logits = mx.arange(size, dtype=mx.float32).reshape(1, -1)
+            scores = mx.concatenate([logits, -logits], axis=0)
+            indices = top_candidates(scores, 16)
+            actual = mx.take_along_axis(scores, indices, axis=1)
+            self.assertTrue(mx.array_equal(mx.sort(actual), mx.sort(scores)[:, -16:]).item())
