@@ -1,0 +1,108 @@
+diff --git a/glimmer_ane.py b/glimmer_ane.py
+index c55bb52..0113583 100644
+--- a/glimmer_ane.py
++++ b/glimmer_ane.py
+@@ -34,7 +34,7 @@ _idx = None
+ _files = {}
+
+
+-def raw(key):
++def raw(key, rows=None):
+     """numpy array of one tensor from the MLX safetensors (bf16 -> float32)."""
+     global _idx
+     from safetensors import safe_open
+@@ -44,7 +44,9 @@ def raw(key):
+     if fn not in _files:
+         _files[fn] = safe_open(str(MODEL / fn), "pt")
+     t = _files[fn].get_tensor(key)
+-    return t.float().numpy() if t.dtype in (torch.bfloat16, torch.float16, torch.float32) else t.numpy()
++    if t.dtype in (torch.bfloat16, torch.float16, torch.float32):
++        return (t if rows is None else t[rows]).float().numpy()
++    return t.numpy() if rows is None else t.numpy()[rows]
+
+
+ def unpack4(w):
+@@ -56,9 +58,7 @@ def unpack4(w):
+
+ def dequant(name, rows=None):
+     """float32 (O, I) = scale * q + bias per group of 64 inputs (MLX affine)."""
+-    w, s, b = raw(name + ".weight"), raw(name + ".scales"), raw(name + ".biases")
+-    if rows is not None:
+-        w, s, b = w[rows], s[rows], b[rows]
++    w, s, b = (raw(name + suffix, rows) for suffix in (".weight", ".scales", ".biases"))
+     q = unpack4(w).astype(np.float32)
+     g = q.shape[1] // s.shape[1]
+     return (q.reshape(q.shape[0], -1, g) * s[..., None] + b[..., None]).reshape(q.shape[0], -1)
+diff --git a/hybrid_prefill.py b/hybrid_prefill.py
+index d0b9df4..707bc3b 100644
+--- a/hybrid_prefill.py
++++ b/hybrid_prefill.py
+@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
+ import numpy as np
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import mlx.core as mx
+-from mlx_vlm.models.cache import KVCache
++from mlx_vlm.models.cache import KVCache, RotatingKVCache
+ from mlx_vlm.models.base import create_causal_mask
+ from glimmer_rt import GlimmerANE, wired_gb
+ from glimmer_ane import sliding, WIN
+@@ -22,16 +22,25 @@ class Hybrid:
+         self.lm = target.language_model.model; self.pool = ThreadPoolExecutor(1)
+         self.taps = [t for t in m.man["taps"] if t < self.nl]
+
+-    def gpu(self, ids, cache):
++    def gpu(self, ids, cache, images=()):
+         """first nl layers of one segment on the GPU -> numpy hidden, new K/V, tap hiddens"""
+-        n, p = len(ids), cache[0].offset; h = self.lm.embed_norm(self.lm.embed_tokens(mx.array([ids]))); taps = {}
+-        full, win = create_causal_mask(n, p), create_causal_mask(n, p, window_size=WIN)
++        n, p = len(ids), cache[0].offset
++        h = self.lm.embed_norm(self.lm.embed_tokens(mx.array([ids])))
++        for offset, image in images:
++            start, end = max(p, offset), min(p + n, offset + image.shape[1])
++            if start < end:
++                h[:, start - p:end - p] = image[:, start - offset:end - offset]
++        taps = {}
++        full = create_causal_mask(n, p)
++        win = create_causal_mask(n, min(p, WIN - 1), window_size=WIN)
+         for i in range(self.nl):
+             h = self.lm.layers[i](h, mask=win if sliding(i) else full, cache=cache[i])
+             if i in self.taps: taps[i] = h
+         f = lambda a: a.astype(mx.float16)
+         r = [f(h[0])] + [f(taps[i][0]) for i in self.taps]
+-        for i in range(self.nl): r += [f(cache[i].keys[0, :, p:p + n]), f(cache[i].values[0, :, p:p + n])]
++        for i, layer in enumerate(cache):
++            end = layer._idx if sliding(i) else layer.offset
++            r += [f(layer.keys[0, :, end - n:end]), f(layer.values[0, :, end - n:end])]
+         mx.eval(r); r = [np.array(a) for a in r]; k = 1 + len(self.taps)
+         return r[0], {i: (r[k + 2 * i], r[k + 2 * i + 1]) for i in range(self.nl)}, dict(zip(self.taps, r[1:k]))
+
+@@ -40,14 +49,25 @@ class Hybrid:
+         lg = m.step_tail(*g, self.c0, want_logits=last) if self.c0 else m.step(seg, want_logits=last)
+         return lg, m.features(len(seg)) if keep else None, time.perf_counter() - t
+
+-    def prefill(self, ids, serial=False):
++    def prefill(self, ids, serial=False, *, images=(), check_cancelled=None):
+         """logits of the last segment's rows, drafter features of the last DWIN rows; self.busy = (GPU s, ANE s)"""
+-        self.m.reset(); cache = [KVCache() for _ in range(self.nl)]; futs = []; tg = 0.0
++        self.m.reset()
++        cache = [RotatingKVCache(WIN) if sliding(i) else KVCache() for i in range(self.nl)]
++        futs = []; tg = 0.0
+         for a, b in self.m.segments(len(ids)):
+             seg = ids[a:b]; g = None
+-            if self.c0: t = time.perf_counter(); g = self.gpu(seg, cache); tg += time.perf_counter() - t
++            if self.c0:
++                t = time.perf_counter()
++                try:
++                    g = self.gpu(seg, cache, images)
++                finally:
++                    tg += time.perf_counter() - t
++                    if futs:
++                        futs[-1].result()
++            if check_cancelled:
++                check_cancelled()
+             futs.append(self.pool.submit(self.ane, seg, g, b == len(ids), b > len(ids) - DWIN))
+             if serial: futs[-1].result()
+-            if self.c0: self.m._embed(seg)   # keep the embedding cache as warm as an ANE-only prefill does (else ~3 ms of misses per verify call); the ANE is the bottleneck here
++            if self.c0 and b > len(ids) - DWIN: self.m._embed(seg)
+         r = [f.result() for f in futs]; self.busy = (tg, sum(x[2] for x in r))
+         return r[-1][0], np.concatenate([x[1] for x in r if x[1] is not None])[-DWIN:]

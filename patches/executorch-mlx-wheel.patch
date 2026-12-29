@@ -1,45 +1,48 @@
-diff --git a/backends/mlx/CMakeLists.txt b/backends/mlx/CMakeLists.txt
-index 78385a9..7c7538b 100644
---- a/backends/mlx/CMakeLists.txt
-+++ b/backends/mlx/CMakeLists.txt
-@@ -111,4 +111,8 @@ target_include_directories(
- # -----------------------------------------------------------------------------
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -219,14 +219,8 @@
+     endif()
+     message(STATUS "Building for macOS ${CMAKE_OSX_DEPLOYMENT_TARGET}")
 
-+if(MLX_DIR)
-+  find_package(MLX CONFIG REQUIRED GLOBAL)
-+  set(_mlx_metallib "${MLX_LIBRARY_DIRS}/mlx.metallib")
-+else()
- set(MLX_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third-party/mlx)
+-    # Get Metal version.
+-    set(XCRUN_FLAGS "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+-    execute_process(
+-      COMMAND
+-        zsh "-c"
+-        "echo \"__METAL_VERSION__\" | xcrun -sdk macosx metal ${XCRUN_FLAGS} -E -x metal -P - | tail -1"
+-      OUTPUT_VARIABLE MLX_METAL_VERSION
+-      OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
++    # The wheel supplies the static kernels. Runtime compilation targets Metal 4 on 26.2+.
++    set(MLX_METAL_VERSION 400)
+     message(STATUS "Metal version: ${MLX_METAL_VERSION}")
+   else()
+     set(MLX_METAL_VERSION 0)
+--- a/mlx/backend/metal/make_compiled_preamble.sh
++++ b/mlx/backend/metal/make_compiled_preamble.sh
+@@ -30,9 +30,10 @@
+ # Prepare output
+ mkdir -p "$OUTPUT_DIR"
 
-@@ -323,4 +327,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-   target_link_libraries(mlx INTERFACE ${IOKIT_FRAMEWORK})
- endif()
-+endif()
+-# Use the metal compiler to get a list of headers (with depth)
+-CCC="xcrun -sdk macosx metal -x metal"
+-HDRS=$( $CCC -I"$SRC_DIR" -I"$JIT_INCLUDES" -DMLX_METAL_JIT -E -P -CC -C -H "$INPUT_FILE" $CFLAGS -w 2>&1 1>/dev/null )
++# Resolve project headers with Clang. Metal SDK includes are resolved at runtime.
++HDRS=$("$CC" -x c++ -D__METAL_VERSION__=400 -DMLX_METAL_JIT -MM -MG -H -MF /dev/null \
++  -I"$SRC_DIR" -I"$JIT_INCLUDES" "$INPUT_FILE" 2>&1) || { echo "$HDRS" >&2; exit 1; }
++HDRS=$(echo "$HDRS" | grep -F "$SRC_DIR/" || true)
 
- # -----------------------------------------------------------------------------
-@@ -387,4 +392,5 @@ add_library(mlxdelegate ${_mlx_backend_library_type} ${_mlx_backend__srcs})
- add_dependencies(mlxdelegate mlx_schema)
-
-+if(TARGET mlx_external)
- # mlx is an imported target, so a dependency on it would not order the build.
- # Depend on mlx_external directly so libmlx.a exists before mlxdelegate links.
-@@ -406,4 +412,6 @@ add_custom_command(
- )
-
+ # Fail early if the Metal compiler returned errors instead of header paths.
+ # Valid lines start with '.' chars (depth indicators); anything else means
+diff --git a/mlx/backend/metal/kernels/CMakeLists.txt b/mlx/backend/metal/kernels/CMakeLists.txt
+--- a/mlx/backend/metal/kernels/CMakeLists.txt
++++ b/mlx/backend/metal/kernels/CMakeLists.txt
+@@ -1,3 +1,9 @@
++if(MLX_METAL_JIT AND DEFINED ENV{MLX_WHEEL_METALLIB})
++  configure_file("$ENV{MLX_WHEEL_METALLIB}" "${MLX_METAL_PATH}/mlx.metallib"
++                 COPYONLY)
++  return()
 +endif()
 +
- # Add logging flag if enabled
- if(ET_MLX_ENABLE_OP_LOGGING)
-@@ -482,4 +490,5 @@ install(
- )
-
-+if(TARGET mlx_external)
- # Install mlx library for downstream consumers. mlx is an imported target (built
- # by mlx_external), so install the static lib file directly rather than via
-@@ -495,4 +504,6 @@ install(
- )
-
-+endif()
-+
- # Install mlx.metallib (Metal GPU kernels) for runtime execution
- #
+ set(BASE_HEADERS
+     bf16.h
+     bf16_math.h

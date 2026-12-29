@@ -43,7 +43,7 @@ export interface ManagedServer { proc: ChildProcess; memoryPid: number; url: str
 
 function modelPid(engine: string, pid: number) {
   if (engine !== 'muse-inference') return pid;
-  const worker = Number(execFileSync('pgrep', ['-P', String(pid), '-f', '/muse_glimmer_batching_worker'], { encoding: 'utf8' }));
+  const worker = Number(execFileSync('pgrep', ['-P', String(pid), '-f', '/(muse_glimmer_batching_worker|ane_worker\\.py)'], { encoding: 'utf8' }));
   if (!Number.isInteger(worker) || worker <= 0) throw new Error(`expected one Glimmer worker under pid ${pid}`);
   return worker;
 }

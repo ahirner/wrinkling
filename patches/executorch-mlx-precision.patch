@@ -1,0 +1,125 @@
+--- a/backends/mlx/runtime/MLXFusedOps.h
++++ b/backends/mlx/runtime/MLXFusedOps.h
+@@ -161,6 +161,10 @@
+         }
+-        const float4 e = metal::precise::exp(metal::abs(g));
+-        const float4 rcp = 1.0f / (1.0f + e);
+-        const float4 s = select(1.0f - rcp, rcp, g < 0.0f);
+-        reinterpret_cast<device bfloat4*>(out)[out_off] = bfloat4(yv * s);
++        bfloat4 gated;
++        for (int i = 0; i < 4; ++i) {
++          const bfloat x = bfloat(g[i]);
++          const auto r = 1 / (1 + metal::precise::exp(metal::abs(x)));
++          const bfloat s = x < 0 ? r : 1 - r;
++          gated[i] = bfloat(yv[i]) * s;
++        }
++        reinterpret_cast<device bfloat4*>(out)[out_off] = gated;
+       )MSL",
+@@ -190,11 +194,11 @@
+         if (aligned) {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             float4 v = float4(xr[c]);
+-            ss = fma(v.x, v.x, fma(v.y, v.y, fma(v.z, v.z, fma(v.w, v.w, ss))));
++            for (int i = 0; i < 4; ++i) ss += v[i] * v[i];
+           }
+         } else {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             const size_t b = rbase + size_t(c) * 4;
+             float4 v = float4(float(x[b]), float(x[b + 1]), float(x[b + 2]), float(x[b + 3]));
+-            ss = fma(v.x, v.x, fma(v.y, v.y, fma(v.z, v.z, fma(v.w, v.w, ss))));
++            for (int i = 0; i < 4; ++i) ss += v[i] * v[i];
+           }
+@@ -202,3 +206,3 @@
+         ss = simd_sum(ss);
+-        threadgroup float partial[8];
++        threadgroup float partial[32];
+         if (lane == 0) partial[sg] = ss;
+@@ -206,4 +210,4 @@
+         if (sg == 0) {
+-          float total = simd_sum(lane < 8 ? partial[lane] : 0.0f);
+-          if (lane == 0) partial[0] = rsqrt(total / float(cols4 * 4) + eps[0]);
++          float total = simd_sum(lane < threads_per_threadgroup.x / 32 ? partial[lane] : 0.0f);
++          if (lane == 0) partial[0] = metal::precise::rsqrt(total / float(cols4 * 4) + eps[0]);
+         }
+@@ -212,3 +216,3 @@
+         if (aligned) {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             float4 v = float4(xr[c]) * inv;
+@@ -217,3 +221,3 @@
+         } else {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             const size_t b = rbase + size_t(c) * 4;
+@@ -249,11 +253,11 @@
+         if (aligned) {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             float4 v = float4(xr[c]);
+-            ss = fma(v.x, v.x, fma(v.y, v.y, fma(v.z, v.z, fma(v.w, v.w, ss))));
++            for (int i = 0; i < 4; ++i) ss += v[i] * v[i];
+           }
+         } else {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             const size_t b = rbase + size_t(c) * 4;
+             float4 v = float4(float(x[b]), float(x[b + 1]), float(x[b + 2]), float(x[b + 3]));
+-            ss = fma(v.x, v.x, fma(v.y, v.y, fma(v.z, v.z, fma(v.w, v.w, ss))));
++            for (int i = 0; i < 4; ++i) ss += v[i] * v[i];
+           }
+@@ -261,3 +265,3 @@
+         ss = simd_sum(ss);
+-        threadgroup float partial[8];
++        threadgroup float partial[32];
+         if (lane == 0) partial[sg] = ss;
+@@ -265,4 +269,4 @@
+         if (sg == 0) {
+-          float total = simd_sum(lane < 8 ? partial[lane] : 0.0f);
+-          if (lane == 0) partial[0] = rsqrt(total / float(cols4 * 4) + eps[0]);
++          float total = simd_sum(lane < threads_per_threadgroup.x / 32 ? partial[lane] : 0.0f);
++          if (lane == 0) partial[0] = metal::precise::rsqrt(total / float(cols4 * 4) + eps[0]);
+         }
+@@ -271,3 +275,3 @@
+         if (aligned) {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             orow[c] = bfloat4(float4(xr[c]) * inv);
+@@ -275,3 +279,3 @@
+         } else {
+-          for (int c = tid; c < cols4; c += 256) {
++          for (int c = tid; c < cols4; c += threads_per_threadgroup.x) {
+             const size_t b = rbase + size_t(c) * 4;
+@@ -342,2 +346,3 @@
+   const int rows = static_cast<int>(x.size() / x.shape(-1));
++  const int threads = std::min(1024, ((x.shape(-1) / 4 + 31) / 32) * 32);
+   const array eps({eps_val}, ::mlx::core::float32);
+@@ -348,4 +353,4 @@
+         {bfloat16},
+-        {rows * 256, 1, 1},
+-        {256, 1, 1},
++        {rows * threads, 1, 1},
++        {threads, 1, 1},
+         {},
+@@ -359,4 +364,4 @@
+       {bfloat16},
+-      {rows * 256, 1, 1},
+-      {256, 1, 1},
++      {rows * threads, 1, 1},
++      {threads, 1, 1},
+       {},
+@@ -376,2 +381,3 @@
+       R"MSL(
++        #pragma clang fp contract(off)
+         const int64_t Hq = q_shape[1];
+@@ -401,3 +407,3 @@
+           *reinterpret_cast<device bfloat2*>(q_out + qo) =
+-              bfloat2(float2(fma(xv.x, c, -xv.y * s), fma(xv.x, s, xv.y * c)));
++              bfloat2(float2(xv.x * c - xv.y * s, xv.x * s + xv.y * c));
+         } else {
+@@ -415,3 +421,3 @@
+           *reinterpret_cast<device bfloat2*>(k_out + ko) =
+-              bfloat2(float2(fma(xv.x, c, -xv.y * s), fma(xv.x, s, xv.y * c)));
++              bfloat2(float2(xv.x * c - xv.y * s, xv.x * s + xv.y * c));
+         }
