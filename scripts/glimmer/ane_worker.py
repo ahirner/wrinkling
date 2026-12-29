@@ -69,11 +69,13 @@ if __name__ == "__main__":
     parser.add_argument("--pte", type=Path, required=True)
     parser.add_argument("--max_session_tokens", type=int, required=True)
     parser.add_argument("--max_vision_patches", type=int, required=True)
+    parser.add_argument("--prefix_cache_entries", type=int, default=1)
     args, _ = parser.parse_known_args()
     if args.pte.name == "main.mlirb":
         from tree_runtime import TreeGlimmer as Glimmer
     else:
         from ane_runtime import Glimmer
 
-    engine = Glimmer(args.pte.parent, args.max_session_tokens, args.max_vision_patches)
+    engine = Glimmer(args.pte.parent, args.max_session_tokens, args.max_vision_patches,
+                     cache_prefix=args.prefix_cache_entries > 0)
     serve(engine, sys.stdin, output)

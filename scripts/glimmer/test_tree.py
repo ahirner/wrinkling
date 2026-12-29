@@ -27,6 +27,7 @@ class TreeTest(unittest.TestCase):
         projector.run = project
         session = TreeGlimmer.__new__(TreeGlimmer)
         session.model = SimpleNamespace(prefill=prefill, projector=projector)
+        session.cache_prefix = False
         session.pending = None
         session._project = lambda x: x.sum(axis=-1, keepdims=True).astype(mx.bfloat16)
         ids = [i % 120 for i in range(3332)]
@@ -36,6 +37,64 @@ class TreeTest(unittest.TestCase):
                 session._append(ids[start:end], {}, lambda: None)
                 self.assertEqual(session.pending[0, :, 0].tolist(), [2 * i + 1 for i in ids[end - window:end]])
         self.assertEqual(sum(sizes), window - (3300 % 512))
+
+    def test_text_checkpoint_survives_compaction_and_reencodes_changed_images(self):
+        import mlx.core as mx
+        from mlx_vlm.models.cache import BufferedRotatingKVCache, KVCache
+
+        from tree_runtime import TreeGlimmer
+
+        def reset():
+            model.pos = 0
+            model.cache = [KVCache(), BufferedRotatingKVCache(2048, buffer_size=512)]
+
+        def prefill(ids, images, *, last, capture):
+            rows = mx.array(ids)[None, :, None]
+            for layer in model.cache:
+                layer.update_and_fetch(rows[:, None], -rows[:, None])
+            model.pos = model.cache[0].offset
+            return rows[0, -1, 0], [rows] if capture else []
+
+        projector = SimpleNamespace(prefill=lambda rows: rows)
+        model = SimpleNamespace(reset=reset, prefill=prefill, projector=projector)
+        session = TreeGlimmer.__new__(TreeGlimmer)
+        session.model, session.target = model, None
+        session.cache_prefix = True
+        session.drafter = SimpleNamespace(make_cache=lambda: [SimpleNamespace()])
+        session._project = lambda rows: rows.astype(mx.bfloat16)
+        session._embed_images = Mock(return_value=[])
+        session.reset()
+
+        def prompt(ids, images, name="local"):
+            key = (name, tuple(images))
+            with patch.dict("sys.modules", ane_spec=SimpleNamespace(DWIN=2047)):
+                _, reused, _ = session._prefill(ids, images, key, lambda: None)
+            session.prefix, session.session = ids, key
+            return reused
+
+        header = [i % 120 for i in range(512)]
+        long = header + [11] * 2800
+        self.assertEqual(prompt(long, {(540, b"a"): None}), 0)
+        self.assertGreater(model.cache[1].start_position, 0)
+        for token in (12, 13):
+            ids = header + [token] * 128
+            image = {(512, bytes([token])): None}
+            self.assertEqual(prompt(ids, image), 512)
+            session._embed_images.assert_called_with(None, image)
+            self.assertEqual(session.cache[0].offset, 0)
+            self.assertEqual(session.pending[0, :, 0].tolist(), ids)
+            for layer in model.cache:
+                self.assertEqual(layer.offset, len(ids))
+                self.assertEqual(layer.state[0][0, 0, :, 0].tolist(), ids)
+            session._embed_images.reset_mock()
+            self.assertEqual(prompt(ids + [1], image), len(ids))
+            session._embed_images.assert_not_called()
+        self.assertEqual(prompt(ids, image, "other"), 0)
+        self.assertEqual(prompt(ids, {(511, b"b"): None}, "other"), 0)
+        self.assertIsNone(session.checkpoint)
+        self.assertEqual(prompt(ids, {}), 0)
+        self.assertEqual(prompt(ids[:-1], {}), 0)
+        self.assertIsNone(session.checkpoint)
 
     def test_draft_queries_use_their_own_window_across_ring_wraps(self):
         import mlx.core as mx

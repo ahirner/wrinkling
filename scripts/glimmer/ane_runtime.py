@@ -59,12 +59,13 @@ def prompt_tokens(processor, bos, request):
 class GlimmerSession:
     propose = None
 
-    def __init__(self, path, context, max_patches):
+    def __init__(self, path, context, max_patches, *, cache_prefix=True):
         from ane_spec import DRAFT, MLX, make_tree_drafter
         from mlx_vlm import load
         from mlx_vlm.speculative.drafters import load_drafter
 
         self.context = context
+        self.cache_prefix = cache_prefix
         config = json.loads((Path(MLX) / "generation_config.json").read_text())
         self.bos, self.eos = config["bos_token_id"], set(config["eos_token_id"])
         target, self.processor = load(MLX, lazy=True)
@@ -97,14 +98,19 @@ class GlimmerSession:
             cursor = end
         return embeddings
 
+    def _replace_prompt(self, ids, images, session):
+        self.reset()
+        return 0
+
     def _prefill(self, ids, images, session, check_cancelled):
         from ane_spec import DWIN
 
         reused = len(self.prefix)
-        if self.session != session or len(ids) <= reused or ids[:reused] != self.prefix:
-            self.reset()
-            reused = 0
-        first, vision_ms = self._append(ids[reused:], images if not reused else {}, check_cancelled)
+        if self.session == session and len(ids) > reused and ids[:reused] == self.prefix:
+            images = {}
+        else:
+            reused = self._replace_prompt(ids, images, session)
+        first, vision_ms = self._append(ids[reused:], images, check_cancelled)
         pending = self.pending.shape[-2]
         if self.cache is None or pending == DWIN:
             self.cache = self.drafter.make_cache()

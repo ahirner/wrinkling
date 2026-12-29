@@ -17,6 +17,12 @@ PREFILL_CHUNK = 512
 MIN_OVERLAP_TOKENS = 128
 
 
+def can_cache_prefix(ids, images):
+    # Shorter prompts project the first chunk together with the tail on the GPU.
+    return (len(ids) >= PREFILL_CHUNK + MIN_OVERLAP_TOKENS
+            and all(start >= PREFILL_CHUNK for start, _ in images))
+
+
 class ANEProjector:
     def __init__(self, path):
         import coreai_bridge as bridge
@@ -176,6 +182,21 @@ class TreeGlimmer(GlimmerSession):
     def reset(self):
         super().reset()
         self.model.reset()
+        self.checkpoint = None
+
+    def _replace_prompt(self, ids, images, session):
+        checkpoint = self.checkpoint
+        matches = (checkpoint is not None and self.session is not None and self.session[0] == session[0]
+                   and can_cache_prefix(ids, images) and ids[:PREFILL_CHUNK] == self.prefix[:PREFILL_CHUNK])
+        self.reset()
+        if not matches:
+            return 0
+        self.checkpoint = checkpoint
+        states, self.pending = checkpoint
+        for layer, state in zip(self.model.cache, states, strict=True):
+            layer.offset = PREFILL_CHUNK
+            layer.state = state
+        return PREFILL_CHUNK
 
     def _project(self, hidden):
         draft = self.drafter
@@ -188,6 +209,7 @@ class TreeGlimmer(GlimmerSession):
         start = perf_counter()
         embeddings = self._embed_images(self.target, images) if images else []
         vision_ms = (perf_counter() - start) * 1000 if images else 0.0
+        save = self.cache_prefix and self.model.pos == 0 and can_cache_prefix(ids, images)
         parts = [self.pending] if self.pending is not None and len(ids) < DWIN else []
         jobs, tail = [], []
         # A single worker owns the ANE buffers until all prompt jobs finish.
@@ -196,8 +218,12 @@ class TreeGlimmer(GlimmerSession):
                 check_cancelled()
                 end = min(offset + PREFILL_CHUNK, len(ids))
                 remaining = len(ids) - end
-                keep = max(0, min(end - offset, DWIN - remaining))
+                snapshot = save and offset == 0
+                keep = PREFILL_CHUNK if snapshot else max(0, min(end - offset, DWIN - remaining))
                 first, taps = self.model.prefill(ids[offset:end], embeddings, last=remaining == 0, capture=keep > 0)
+                if snapshot:
+                    states = [tuple(mx.contiguous(x) for x in layer.state) for layer in self.model.cache]
+                    mx.eval(states)
                 if not keep:
                     continue
                 rows = [h[:, -keep:] for h in taps]
@@ -209,6 +235,8 @@ class TreeGlimmer(GlimmerSession):
             recent = self._project(mx.concatenate(tail, axis=1))
             mx.eval(recent)
             parts.extend(mx.array(job.result(), dtype=mx.bfloat16) for job in jobs)
+        if save:
+            self.checkpoint = states, parts[0]
         parts.append(recent)
         self.pending = mx.concatenate(parts, axis=1)[:, -DWIN:]
         mx.eval(self.pending)
