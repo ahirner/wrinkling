@@ -6,6 +6,40 @@ from types import SimpleNamespace
 
 @unittest.skipUnless(find_spec("mlx") and find_spec("numpy"), "requires MLX and NumPy")
 class M5Test(unittest.TestCase):
+    def test_prefill_combines_affine_groups_across_partial_tiles(self):
+        import mlx.core as mx
+        import mlx.nn as nn
+        import numpy as np
+
+        if mx.device_info().get("device_name") != "Apple M5 Pro":
+            self.skipTest("M5 Pro kernel")
+
+        from m5_prefill import PrefillLinear
+
+        rows, n, groups = 137, 64, 3
+        rng = np.random.default_rng(42)
+        # Exact INT8 inputs at different magnitudes, including a zero row.
+        codes = rng.integers(-127, 128, (rows, groups, 256)).astype(np.float32)
+        codes[:, :, 0] = 127
+        codes[0] = 0
+        inputs = codes * rng.choice([.25, .5, 1, 2], (rows, groups, 1)).astype(np.float32)
+        x = mx.array(inputs.reshape(1, rows, -1), dtype=mx.bfloat16)
+
+        linear = nn.QuantizedLinear(groups * 256, n, bias=False, group_size=64, bits=4)
+        weights = rng.integers(16, size=(n, groups * 256), dtype=np.uint8)
+        linear.weight = mx.array((weights[:, ::2] | (weights[:, 1::2] << 4)).view(np.uint32))
+        scales = rng.integers(1, 9, (n, groups, 4)).astype(np.float32) / 256
+        biases = rng.integers(-64, 1, (n, groups, 4)).astype(np.float32) / 256
+        linear.scales = mx.array(scales.reshape(n, -1), dtype=mx.bfloat16)
+        linear.biases = mx.array(biases.reshape(n, -1), dtype=mx.bfloat16)
+        fast = PrefillLinear(linear)
+
+        dense = weights.reshape(n, groups, 256) * scales.mean(axis=-1, keepdims=True)
+        dense += biases.mean(axis=-1, keepdims=True)
+        expected = inputs.reshape(rows, -1) @ dense.reshape(n, -1).T
+        self.assertTrue(mx.array_equal(fast(x)[0], mx.array(expected, dtype=mx.bfloat16)).item())
+        self.assertTrue(mx.array_equal(fast(x[:, :16]), linear(x[:, :16])).item())
+
     def test_packed_words_match_unsigned_dot_products_for_each_split(self):
         import mlx.core as mx
         import numpy as np

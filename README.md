@@ -72,6 +72,10 @@ Both presets share the same MLX weights. `glimmer-tree` builds a 580 MB FP16 pro
 
 On M5 Pro, the verifier reads each branch in token order so moving a token to a different slot leaves its attention result unchanged. If you already built `glimmer-tree`, rerun `scripts/glimmer/build-ane.sh glimmer-tree` to update MLX-VLM. The existing weights and projection still work.
 
+`glimmer-tree` reuses the conversation history on follow-ups. When two prompts in the same session share their first 512 text tokens and each contains at least 640 tokens, the worker can reuse that prefix from a 36 MiB checkpoint. Set `--prefix-cache-entries 0` to disable the checkpoint.
+
+For faster prompt processing on M5 Pro, run `GLIMMER_INT8_PREFILL=1 scripts/serve.sh glimmer-tree`. On chunks of at least 128 tokens, the GPU quantizes activations in groups of 256 and reads the existing MLX weights. This can change generated tokens. Vision encoding and draft verification keep their usual precision.
+
 `glimmer-ane` also downloads [Luoke’s Core AI model](https://github.com/luokelabs/glimmer1.5-30b-ane) and builds a local copy for the larger context window. If memory pressure interrupts that build, rerun `scripts/glimmer/build-ane.sh glimmer-ane` to resume.
 
 ## Connect a client
