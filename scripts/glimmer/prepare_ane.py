@@ -1,4 +1,4 @@
-"""Extend Luoke's pinned Core AI export to 128K on M5 without requantizing the weights."""
+"""Extend the Core AI export to 128K without requantizing the weights."""
 
 import json
 import subprocess
@@ -50,7 +50,6 @@ def attention(query, keys, values, mask, scores, new_values):
         current = section(probs, 2, context, scores.type.shape[-1])
         return add(matmul(past, values), matmul(current, new_values))
 
-    # M5 rejects the original running softmax and a single wide softmax.
     # Each block's share of the denominator is exp(local_max - global_max) / max(softmax(block)).
     blocks = [(scores, new_values)]
     for start in range(0, context, 8192):

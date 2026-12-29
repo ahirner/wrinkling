@@ -1,6 +1,6 @@
 #pragma clang fp contract(off) reassociate(off)
 const uint lane = thread_index_in_simdgroup;
-// Each M5 SIMD group computes 16 rows by 16 output channels.
+// Each SIMD group computes 16 rows by 16 output channels.
 // Each lane owns two groups of four outputs in the cooperative tensor.
 const uint row = ((lane >> 2) & 4) + ((lane >> 1) & 3);
 const uint col = (lane & 8) / 2 + (lane & 1) * 2;

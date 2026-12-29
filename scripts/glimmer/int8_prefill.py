@@ -1,4 +1,4 @@
-"""Grouped INT8 prefill for the M5 Pro Glimmer tree worker."""
+"""Grouped INT8 prefill for Glimmer's affine INT4 weights."""
 
 from pathlib import Path
 
@@ -10,7 +10,7 @@ _quantize = mx.fast.metal_kernel(
     name="glimmer_quantize",
     input_names=["x"],
     output_names=["packed", "scales", "sums"],
-    source=Path(__file__).with_name("m5_quantize.metal").read_text(),
+    source=Path(__file__).with_name("quantize.metal").read_text(),
 )
 
 # The MLX conversion refits each 256-weight group as four 64-weight groups.

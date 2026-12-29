@@ -143,13 +143,14 @@ class TreeTest(unittest.TestCase):
         for i, parent in enumerate(parents[1:], 1):
             ancestors[i] |= ancestors[parent]
         path = np.flatnonzero(ancestors[-1]).tolist()
-        predictions = tree.verify(tokens, ancestors.sum(axis=1) - 1, ancestors)
+        with patch.object(mx.metal, "is_nax_available", return_value=False):
+            predictions = tree.verify(tokens, ancestors.sum(axis=1) - 1, ancestors)
         early, last = projector.run.call_args.args
         history = mx.concatenate([early, last], axis=-1)[:, path]
         self.assertIs(tree.commit(len(tokens), path), projector.select.return_value)
         projector.select.assert_called_once_with(path)
         self.assertGreater(tree.sliding.start_position, 0)
-        # Use the same matrix dimensions on M5. Narrower calls can select a different kernel.
+        # Narrower calls can select a different kernel.
         padding = len(tokens) - len(path)
         sequence = [tokens[i] for i in path] + [0] * padding
         ref = target.language_model(mx.array([sequence]), cache=reference.cache, capture_layer_ids=[1, 3])

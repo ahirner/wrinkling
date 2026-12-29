@@ -5,16 +5,20 @@ from types import SimpleNamespace
 
 
 @unittest.skipUnless(find_spec("mlx") and find_spec("numpy"), "requires MLX and NumPy")
-class M5Test(unittest.TestCase):
+class MetalTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import mlx.core as mx
+
+        if not mx.metal.is_nax_available():
+            raise unittest.SkipTest("requires GPU neural accelerators")
+
     def test_prefill_combines_affine_groups_across_partial_tiles(self):
         import mlx.core as mx
         import mlx.nn as nn
         import numpy as np
 
-        if mx.device_info().get("device_name") != "Apple M5 Pro":
-            self.skipTest("M5 Pro kernel")
-
-        from m5_prefill import PrefillLinear
+        from int8_prefill import PrefillLinear
 
         rows, n, groups = 137, 64, 3
         rng = np.random.default_rng(42)
@@ -44,9 +48,6 @@ class M5Test(unittest.TestCase):
         import mlx.core as mx
         import numpy as np
 
-        if mx.device_info().get("device_name") != "Apple M5 Pro":
-            self.skipTest("M5 Pro kernel")
-
         n, groups = 64, 6
         k = groups * 256
         rng = np.random.default_rng(42)
@@ -57,7 +58,7 @@ class M5Test(unittest.TestCase):
         scales = rng.uniform(0, 0.1, (groups, n)).astype(np.float16)
         offsets = rng.uniform(-9, -7, (groups, n)).astype(np.float16)
         row_scales = rng.uniform(0, 0.1, 16).astype(np.float16)
-        source = Path(__file__).with_name("m5_projection.metal").read_text()
+        source = Path(__file__).with_name("int8_projection.metal").read_text()
 
         for splits in (1, 2, 3):
             with self.subTest(splits=splits):
@@ -92,10 +93,7 @@ using namespace mpp::tensor_ops;
         import mlx.core as mx
         import numpy as np
 
-        if mx.device_info().get("device_name") != "Apple M5 Pro":
-            self.skipTest("M5 Pro kernel")
-
-        from m5_tree import branch_paths, tree_attention
+        from tree_attention import branch_paths, tree_attention
 
         mx.random.seed(42)
         prefix = 2137

@@ -1,5 +1,5 @@
 // Adapted from ExecuTorch's INT8_INT4_AFFINE_GEMM and MLX's quantized_nax.h.
-// See m5_prefill.LICENSE for the upstream notices.
+// See int8_prefill.LICENSE for the upstream notices.
 constexpr int stride = 128 + 48;  // Keep the 128-byte rows on different threadgroup banks.
 const int tid = thread_index_in_threadgroup, lane = thread_index_in_simdgroup;
 const int m0 = threadgroup_position_in_grid.y * 64 + simdgroup_index_in_threadgroup * 16;

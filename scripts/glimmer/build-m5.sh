@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Muse worker for the Apple M5 family.
+# Build the ExecuTorch worker for Apple silicon.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 cmake --version
@@ -31,13 +31,13 @@ git -C "$et" apply "$root/patches/executorch-mlx-precision.patch"
 curl -fsSL --retry 3 "https://github.com/pytorch/executorch/commit/$buffers.patch" -o buffers.patch
 git -C "$et" apply "$work/buffers.patch"
 
-# Embed the M5 Pro variant of ExecuTorch #27211 in the worker.
-git -C "$et" apply "$root/patches/executorch-m5-projections.patch"
+# Embed Glimmer's 16-row projection kernel.
+git -C "$et" apply "$root/patches/executorch-int8-projections.patch"
 {
   echo 'R"MSL('
-  cat "$root/scripts/glimmer/m5_projection.metal"
+  cat "$root/scripts/glimmer/int8_projection.metal"
   echo ')MSL"'
-} > "$et/backends/mlx/runtime/m5_projection.inc"
+} > "$et/backends/mlx/runtime/int8_projection.inc"
 
 # Build MLX's JIT kernels from source and use the matching wheel for its static kernels.
 git -C "$et/backends/mlx/third-party/mlx" apply "$root/patches/executorch-mlx-wheel.patch"
@@ -68,4 +68,4 @@ dest=$root/build/muse-m5
 mkdir -p "$dest"
 cp "$MLX_WHEEL_METALLIB" "$dest/mlx.metallib"
 mv out/examples/models/muse-glimmer-batching/muse_glimmer_batching_worker "$dest/"
-echo "Built Glimmer's M5 worker in $dest"
+echo "Built Glimmer's ExecuTorch worker in $dest"

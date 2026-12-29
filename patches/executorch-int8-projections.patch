@@ -12,7 +12,7 @@
 +// The Glimmer 1.5 Metal vision export uses split-K for three of its
 +// projections. Replace only the NAX matmul and keep quantization, reduction
 +// and the BF16 output shape supplied by the program.
-+void bind_glimmer_m5_projections(MLXProgram& program) {
++void bind_glimmer_int8_projections(MLXProgram& program) {
 +  struct Shape {
 +    int64_t n, k, splits;
 +  };
@@ -24,7 +24,7 @@
 +      {"packed_8da4w_helion_n202048_k6656_m16_l1", {202048, 6656, 1}},
 +  };
 +  static const auto source = std::make_shared<const std::string>(
-+#include "m5_projection.inc"
++#include "int8_projection.inc"
 +  );
 +  size_t changed = 0;
 +  for (auto& chain : program.instruction_chains) {
@@ -52,13 +52,13 @@
 +        "#define N " + std::to_string(n) + "\n#define K " + std::to_string(k) +
 +        "\n#define SPLITS " + std::to_string(splits) + "\n");
 +    node.source = source;
-+    node.name = "m5_" + node.name;
++    node.name = "glimmer_" + node.name;
 +    node.grid = {2 * n, splits, int64_t(1)};
 +    node.threadgroup = {int64_t(32), int64_t(1), int64_t(1)};
 +    ++changed;
 +  }
 +  if (changed) {
-+    ET_LOG(Info, "init: %zu M5 INT8 projection kernels", changed);
++    ET_LOG(Info, "init: %zu Glimmer INT8 projection kernels", changed);
 +  }
 +}
 +
@@ -67,8 +67,52 @@
 @@ -461,4 +515,7 @@
              }
            }
-+          if (chip == "Apple M5 Pro" && ops::packed_int4_tuning::enabled()) {
-+            bind_glimmer_m5_projections(handle->program);
++          if (::mlx::core::metal::is_nax_available() && ops::packed_int4_tuning::enabled()) {
++            bind_glimmer_int8_projections(handle->program);
 +          }
            ops::bind_cache_kernels(
                handle->state,
+--- a/backends/mlx/runtime/MLXPackedInt4Tuning.h
++++ b/backends/mlx/runtime/MLXPackedInt4Tuning.h
+@@ -38,20 +38,4 @@
+ }
+
+-inline bool is_apple_m5_family() {
+-  static const bool is_m5 = [] {
+-    if (!::mlx::core::metal::is_available()) {
+-      return false;
+-    }
+-    auto info = ::mlx::core::device_info(::mlx::core::Device::gpu);
+-    auto it = info.find("device_name");
+-    if (it == info.end() || !std::holds_alternative<std::string>(it->second)) {
+-      return false;
+-    }
+-    const std::string& name = std::get<std::string>(it->second);
+-    return name.find("Apple M5") != std::string::npos;
+-  }();
+-  return is_m5;
+-}
+-
+ // Rewrites the prefill tile stride padding from BK + 16 to BK + 48 when
+ // BK == 128 (2 * 64 * 176 = 22,528 B = 22.0 KiB threadgroup memory, <= 32 KiB
+@@ -61,5 +45,5 @@
+     std::string_view source) {
+   std::string out(source);
+-  if (!enabled() || !is_apple_m5_family()) {
++  if (!enabled()) {
+     return out;
+   }
+@@ -159,5 +143,5 @@
+     ::mlx::core::StreamOrDevice s,
+     std::vector<::mlx::core::array>& results_out) {
+-  if (!enabled() || !is_apple_m5_family()) {
++  if (!enabled()) {
+     return false;
+   }
+@@ -320,5 +304,5 @@
+     ::mlx::core::StreamOrDevice s,
+     std::vector<::mlx::core::array>& results_out) {
+-  if (!enabled() || !is_apple_m5_family()) {
++  if (!enabled() || !::mlx::core::metal::is_nax_available()) {
+     return false;
+   }

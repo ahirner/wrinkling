@@ -1,4 +1,4 @@
-"""Chronological attention for Glimmer's 16-token verification trees on M5 Pro."""
+"""Chronological attention for Glimmer's 16-token verification trees."""
 
 from pathlib import Path
 
@@ -24,7 +24,7 @@ _reduce = mx.fast.metal_kernel(
     name="glimmer_tree_reduce",
     input_names=["partial", "stats"],
     output_names=["out"],
-    source=Path(__file__).with_name("m5_tree_reduce.metal").read_text(),
+    source=Path(__file__).with_name("tree_reduce.metal").read_text(),
 )
 
 
@@ -44,7 +44,7 @@ def tree_attention(q, k, v, *, cache, scale, mask):
         and mask.shape == (16, 17) and mask.dtype == mx.uint32
         and scale == 128 ** -0.5
     ):
-        raise ValueError("M5 tree attention requires 16 Glimmer queries and their packed branch paths")
+        raise ValueError("Tree attention requires 16 Glimmer queries and their packed branch paths")
     window = getattr(cache, "max_size", None)
     parts = 8 if window else 16
     partials = _partial(

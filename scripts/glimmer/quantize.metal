@@ -1,4 +1,4 @@
-// INT4 packing follows ExecuTorch. See m5_prefill.LICENSE for the upstream notices.
+// INT4 packing follows ExecuTorch. See int8_prefill.LICENSE for the upstream notices.
 // One SIMD group fits 256 BF16 activations to a shared scale.
 const int group = threadgroup_position_in_grid.x * 8 + simdgroup_index_in_threadgroup;
 if (group >= K / 256) return;

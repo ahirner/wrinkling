@@ -80,9 +80,6 @@ class MLXVerifier:
         self.body = self.lm.model
         self.taps = tap_ids
         self.projector = projector
-        config = self.body.args
-        shape = (config.num_attention_heads, config.num_key_value_heads, config.head_dim)
-        self.m5 = mx.device_info().get("device_name") == "Apple M5 Pro" and shape == (32, 2, 128)
         self.reset()
 
     def reset(self):
@@ -123,8 +120,8 @@ class MLXVerifier:
     def verify(self, ids, depths, ancestors):
         n = len(ids)
         positions = self.pos + mx.array(depths, dtype=mx.int32)
-        if self.m5 and n == 16:
-            from m5_tree import branch_paths, tree_attention
+        if mx.metal.is_nax_available() and n == 16:
+            from tree_attention import branch_paths, tree_attention
 
             full = sliding = branch_paths(ancestors)
             attention = tree_attention
@@ -142,7 +139,7 @@ class MLXVerifier:
             mask = sliding if layer.is_sliding else full
             hidden = layer(hidden, mask=mask, cache=cache, positions=positions, attention_fn=attention)
             # Start the GPU while Python builds the graph up to the first ANE submission.
-            if self.m5 and i == 3:
+            if i == 3:
                 mx.async_eval(hidden)
             if i in self.taps:
                 taps.append(hidden)
@@ -180,15 +177,12 @@ class TreeGlimmer(GlimmerSession):
         self.target = target
         projector = ANEProjector(path)
         verifier = MLXVerifier(target, self.drafter.config.target_layer_ids, projector)
-        if os.getenv("GLIMMER_INT8_PREFILL", "1" if verifier.m5 else "0") == "1":
-            if not verifier.m5:
-                raise ValueError("INT8 prefill requires Glimmer 1.5 on an Apple M5 Pro")
-            from m5_prefill import enable_int8_prefill
+        if mx.metal.is_nax_available() and os.getenv("GLIMMER_INT8_PREFILL", "1") == "1":
+            from int8_prefill import enable_int8_prefill
 
             enable_int8_prefill(verifier.body)
-            print("Enabled grouped INT8 prefill on M5 Pro.", flush=True)
-        backend = "M5 Pro" if verifier.m5 else "MLX"
-        print(f"Verified both ANE draft projection stages. Using {backend} tree attention.", flush=True)
+            print("Enabled grouped INT8 prefill.", flush=True)
+        print("Verified both ANE draft projection stages.", flush=True)
         return verifier
 
     def reset(self):
@@ -261,7 +255,7 @@ class TreeGlimmer(GlimmerSession):
         for i, layer in enumerate(draft.layers):
             kv = (chunks[2 * i], chunks[2 * i + 1])
             out = layer(out, projected, draft.rope, cache[i], kv)
-            if self.model.m5 and i == 0:
+            if i == 0:
                 mx.async_eval(out)
         out = draft.norm(out)
         out = out[:, 1:]
