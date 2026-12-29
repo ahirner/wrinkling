@@ -180,13 +180,13 @@ class TreeGlimmer(GlimmerSession):
         self.target = target
         projector = ANEProjector(path)
         verifier = MLXVerifier(target, self.drafter.config.target_layer_ids, projector)
-        if os.environ.get("GLIMMER_INT8_PREFILL") == "1":
+        if os.getenv("GLIMMER_INT8_PREFILL", "1" if verifier.m5 else "0") == "1":
             if not verifier.m5:
                 raise ValueError("INT8 prefill requires Glimmer 1.5 on an Apple M5 Pro")
             from m5_prefill import enable_int8_prefill
 
             enable_int8_prefill(verifier.body)
-            print("Enabled experimental groupwise INT8 prefill on M5 Pro.", flush=True)
+            print("Enabled grouped INT8 prefill on M5 Pro.", flush=True)
         backend = "M5 Pro" if verifier.m5 else "MLX"
         print(f"Verified both ANE draft projection stages. Using {backend} tree attention.", flush=True)
         return verifier

@@ -140,7 +140,7 @@ def prepare():
             (MODEL / name).symlink_to(SOURCE / name)
     for name in [c["path"] for c in manifest["chunks"]] + ["head.aimodel"]:
         if subprocess.check_output(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"], text=True).strip() != "1":
-            raise SystemExit("Memory pressure detected. Rerun build-ane.sh to resume.")
+            raise SystemExit("Memory pressure detected. Rerun scripts/glimmer/build-ane.sh glimmer-ane to resume.")
         path = MODEL / name
         if not path.exists():
             convert(SOURCE / name, path)

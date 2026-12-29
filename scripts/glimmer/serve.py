@@ -78,7 +78,7 @@ def build_app(model, settings):
         ane = root / "build/glimmer-ane"
         if not model.is_file() or not (ane / ".venv/bin/python").is_file():
             preset = "glimmer-tree" if model.name == "main.mlirb" else "glimmer-ane"
-            raise ValueError(f"Run scripts/glimmer/build-ane.sh {preset} first.")
+            raise ValueError(f"Run scripts/download.sh {preset} then scripts/glimmer/build-ane.sh {preset}.")
         if settings.concurrency != 1 or not settings.dflash or settings.dflash_n_draft != 15 or settings.kv_storage:
             raise ValueError("The ANE worker requires one session, 15 DFlash drafts and the model's native KV storage.")
         args.worker_bin = str(Path(__file__).with_name("ane_worker.py"))

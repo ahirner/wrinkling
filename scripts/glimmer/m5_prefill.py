@@ -1,4 +1,4 @@
-"""Experimental groupwise INT8 prefill for the M5 Pro Glimmer tree worker."""
+"""Grouped INT8 prefill for the M5 Pro Glimmer tree worker."""
 
 from pathlib import Path
 

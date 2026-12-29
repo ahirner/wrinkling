@@ -27,12 +27,13 @@ dl() { # "repo revision", files...
   fi
 }
 
-case "${1:-best}" in
-  best|glimmer)
+preset=${1:-best}
+case $preset in
+  glimmer)
     dl "$GLIMMER" metal-int4-text-vision/model.pte metal-int4-text-vision/pos_embed.bin
     ;;
-  glimmer-tree|glimmer-ane)
-    if [[ $1 == glimmer-ane ]]; then
+  best|glimmer-tree|glimmer-ane)
+    if [[ $preset == glimmer-ane ]]; then
       dl "luokelabs/Muse-Glimmer-1.5-30B-CoreAI-ANE b28b9811a26a09326ab0c327ef765feda71894b5"
     fi
     dl "Avifenesh/Muse-Glimmer-1.5-30B-INT4-MLX 8eda84afe2a68aeae0ae86eb9de95b2ad214fae2"

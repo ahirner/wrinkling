@@ -2,10 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-case ${1:-glimmer-ane} in
-  glimmer-tree) prepare=prepare_tree.py ;;
+case ${1:-best} in
+  best|glimmer-tree) prepare=prepare_tree.py ;;
   glimmer-ane) prepare=prepare_ane.py ;;
-  *) echo "usage: $0 [glimmer-tree|glimmer-ane]" >&2; exit 1 ;;
+  *) echo "usage: $0 [best|glimmer-tree|glimmer-ane]" >&2; exit 1 ;;
 esac
 
 checkout() {
